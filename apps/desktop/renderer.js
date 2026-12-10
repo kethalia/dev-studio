@@ -134,12 +134,13 @@ function render() {
   ]) {
     const button = byId(id);
     button.disabled = busy || (!selected.size && !data.repos.length);
-    button.textContent = selected.size ? selectedLabel + ' (' + selected.size + ')' : allLabel;
+    byId(id + '-label').textContent = selected.size ? selectedLabel + ' (' + selected.size + ')' : allLabel;
   }
   byId('refresh').disabled = busy;
   byId('clone-open').disabled = busy;
   byId('clone-form').querySelector('[type=submit]').disabled = busy;
   byId('clone-close').disabled = busy;
+  byId('clone-dismiss').disabled = busy;
 }
 
 function setSnapshot(snapshot) {
@@ -177,7 +178,7 @@ byId('clone-open').onclick = () => {
   byId('clone-error').textContent = '';
   cloneDialog.showModal();
 };
-byId('clone-close').onclick = () => cloneDialog.close();
+byId('clone-close').onclick = byId('clone-dismiss').onclick = () => cloneDialog.close();
 cloneDialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 byId('clone-form').onsubmit = event => {
   event.preventDefault();

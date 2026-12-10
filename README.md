@@ -10,7 +10,7 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 
 ## Desktop features
 
-- **Projects** groups GitLab projects by what needs attention. Add a project from its GitLab clone link, check for changes, or download updates for one or more projects. New clones use the GitLab namespace under \`~/Projects\`. Downloads fast-forward clean tracking branches and report why other projects were skipped.
+- **Projects** groups GitLab projects by what needs attention. Add a project from its GitLab clone link, check for changes, or download updates for one or more projects. New clones use the GitLab namespace under `~/Projects`. Downloads fast-forward clean tracking branches and report why other projects were skipped.
 - Turn on **Notify me** for individual projects. Dev Studio checks them every three minutes while it runs, including from the macOS menu bar.
 - **Tools** shows locally installed tools and update availability. **Apps** covers VS Code and iTerm2. The version picker shows Homebrew upgrades and version-specific publisher releases when available.
 - **Node.js** lists published Apple-silicon releases by major, minor, and patch. Install versions through nvm and choose the default for new terminals. Version shortcuts are under the advanced controls.
@@ -48,3 +48,15 @@ Serve a JSON file such as the following on an HTTPS URL that returns it directly
 Verify Git credential handling, notifications, and first launch on Apple silicon.
 
 After v1, add repo-scoped terminal sessions and explore Claude Code and Codex integration. Evaluate copying or adapting selected MIT-licensed T3 Code features for sessions, worktrees, progress, and diff review. Preserve upstream license and copyright notices for copied code. Keep the PWA deferred.
+
+## Interface components
+
+The compact navigation, button variants, and searchable version picker take inspiration from the [T3 Code component library](https://github.com/pingdotgg/t3code/tree/main/apps/web/src/components/ui). Dev Studio implements these patterns in its existing desktop UI.
+
+Icons come from [Lucide](https://lucide.dev/) and their upstream license travels with the assets. Run the following to refresh the selected SVGs from the pinned package.
+
+```bash
+npm run sync:icons
+```
+
+Add the `-- --tray` option to also refresh the menu bar PNGs with Inkscape installed.

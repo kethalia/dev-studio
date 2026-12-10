@@ -101,7 +101,7 @@ function createWindow() {
   }
   window = new BrowserWindow({
     width: 1130, height: 760, minWidth: 750, minHeight: 540,
-    backgroundColor: '#f0f3f9',
+    backgroundColor: '#f8f6fb',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true }
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -156,8 +156,7 @@ app.whenReady().then(async () => {
   await software.start();
   createWindow();
   if (process.platform === 'darwin') {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><path fill="none" stroke="#000" stroke-width="1.5" d="M3 4h12v10H3z M6 7l2 2-2 2 M9 11h3"/></svg>';
-    const icon = nativeImage.createFromDataURL('data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64'));
+    const icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'trayTemplate.png'));
     icon.setTemplateImage(true);
     tray = new Tray(icon);
     tray.setToolTip('Dev Studio');

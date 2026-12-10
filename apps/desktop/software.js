@@ -133,6 +133,7 @@
     const request = ++versionRequest;
     const dialog = ui('version-dialog');
     const select = ui('version-choice');
+    const search = ui('version-search');
     const confirm = ui('version-confirm');
     const message = ui('version-message');
     const brew = item.manager === 'formula' || item.manager === 'brew-alternative';
@@ -140,6 +141,9 @@
     ui('version-title').textContent = item.name + ' versions';
     ui('version-help').textContent = item.version ? 'Installed: ' + item.version : 'No installed version found.';
     select.replaceChildren();
+    search.value = '';
+    search.disabled = true;
+    search.oninput = null;
     select.disabled = true;
     confirm.disabled = true;
     confirm.textContent = 'Change version';
@@ -150,17 +154,31 @@
     const available = await api.software.versions(item.id, item.manager).catch(() => []);
     if (!dialog.open || request !== versionRequest) return;
     const values = brew ? ['latest', ...available] : available;
-    for (const version of values) {
-      const option = element('option', version === 'latest' ? 'Latest available from Homebrew' : version);
-      option.value = version;
-      select.append(option);
-    }
     const installed = item.version?.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
-    if (installed && values.includes(installed)) select.value = installed;
+    const label = version => version === 'latest' ? 'Latest available from Homebrew' : version;
+    const installerNote = !values.length ? 'No versions could be loaded. Check your internet connection and try again.' :
+      app ? 'Quit the app before changing versions. Dev Studio keeps a backup of the current app.' :
+      brew ? 'Older releases can take longer to install and may not build on this Mac.' :
+      item.manager === 'corepack' ? 'Changes the default Yarn version. Projects can still choose their own version.' :
+      'Dev Studio uses the tool’s existing installer to change versions.';
+    function filterVersions(preferred) {
+      const query = search.value.toLowerCase().trim();
+      const matches = values.filter(version => label(version).toLowerCase().includes(query));
+      select.replaceChildren(...matches.map(version => {
+        const option = element('option', label(version));
+        option.value = version;
+        return option;
+      }));
+      if (preferred && matches.includes(preferred)) select.value = preferred;
+      message.textContent = matches.length || !values.length ? installerNote : 'No versions match your search.';
+      updateButton();
+    }
+
     function updateButton() {
       const selected = select.value;
       confirm.disabled = !selected || selected === installed || busy;
-      select.disabled = !values.length || busy;
+      select.disabled = !select.options.length || busy;
+      search.disabled = !values.length || busy;
       if (!item.installed) confirm.textContent = 'Install';
       else if (selected === installed) confirm.textContent = 'Installed';
       else if (selected === 'latest') confirm.textContent = 'Upgrade';
@@ -169,18 +187,21 @@
         confirm.textContent = direction < 0 ? 'Downgrade' : 'Upgrade';
       } else confirm.textContent = 'Change version';
     }
-    message.textContent = !values.length ? 'No versions could be loaded. Check your internet connection and try again.' :
-      app ? 'Quit the app before changing versions. Dev Studio keeps a backup of the current app.' :
-      brew ? 'Older releases can take longer to install and may not build on this Mac.' :
-      item.manager === 'corepack' ? 'Changes the default Yarn version. Projects can still choose their own version.' :
-      'Dev Studio uses the tool’s existing installer to change versions.';
     select.onchange = updateButton;
-    updateButton();
+    search.oninput = () => filterVersions(select.value);
+    search.onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (select.options.length) select.focus();
+      }
+    };
+    filterVersions(installed);
+    if (!search.disabled) search.focus();
     ui('version-form').onsubmit = async event => {
       event.preventDefault();
       if (busy || confirm.disabled || !select.value) return;
       busy = true;
-      ui('version-close').disabled = true;
+      ui('version-close').disabled = ui('version-dismiss').disabled = true;
       updateButton();
       message.textContent = 'Changing ' + item.name + '…';
       try {
@@ -193,7 +214,7 @@
         message.textContent = errorMessage(error);
       } finally {
         busy = false;
-        ui('version-close').disabled = false;
+        ui('version-close').disabled = ui('version-dismiss').disabled = false;
         updateButton();
         if (softwareState) renderSoftware(softwareState);
       }
@@ -201,7 +222,7 @@
   }
 
 
-  ui('version-close').onclick = () => ui('version-dialog').close();
+  ui('version-close').onclick = ui('version-dismiss').onclick = () => ui('version-dialog').close();
   ui('version-dialog').addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   ui('detect').onclick = () => void check(ui('tool-message'));
   ui('app-detect').onclick = () => void check(ui('app-message'));

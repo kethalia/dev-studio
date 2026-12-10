@@ -144,9 +144,13 @@
   }
 
   function docsButton(label, url) {
-    return actionButton(label, () => {
+    const button = actionButton(label, () => {
       void api.software.open(url).catch(error => { ui('shell-message').textContent = errorMessage(error); });
-    }, 'link-button');
+    }, 'link-button with-icon');
+    const icon = element('span', '', 'icon icon-external');
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon);
+    return button;
   }
 
   function fillThemeGrid() {

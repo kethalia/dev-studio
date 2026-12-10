@@ -8,13 +8,15 @@
   "scripts": {
     "start": "npm run start --workspace @dev-studio/desktop",
     "test": "node --test test/*.test.cjs",
-    "package:mac": "node scripts/package-mac.mjs"
+    "package:mac": "node scripts/package-mac.mjs",
+    "sync:icons": "node scripts/sync-icons.mjs"
   },
   "productName": "Dev Studio",
   "main": "apps/desktop/main.cjs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "devDependencies": {
     "@electron/packager": "^19.0.0",
-    "electron": "42.2.0"
+    "electron": "42.2.0",
+    "lucide-static": "1.89.0"
   }
 }

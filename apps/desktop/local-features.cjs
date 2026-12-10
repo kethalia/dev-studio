@@ -10,9 +10,8 @@ function shellSnapshot(file) {
   return { ...file, settings: readSettings(file.contents) };
 }
 
-function registerLocalFeatures(publishUpdate) {
+function registerLocalFeatures(publishUpdate, mutateSoftware) {
   let shellQueue = Promise.resolve();
-  let nvmRunning = false;
   let release = { feed: '', installed: app.getVersion(), state: 'disabled' };
   let releaseQueue = Promise.resolve();
   const preference = path.join(app.getPath('userData'), 'release-feed.json');
@@ -52,15 +51,8 @@ function registerLocalFeatures(publishUpdate) {
   }
 
   ipcMain.handle('nvm:inspect', () => nvm.inspect());
-  ipcMain.handle('nvm:change', async (_event, action, name, value) => {
-    if (nvmRunning) throw new Error('Another nvm action is running.');
-    nvmRunning = true;
-    try {
-      return await nvm.change(action, name, value);
-    } finally {
-      nvmRunning = false;
-    }
-  });
+  ipcMain.handle('nvm:change', (_event, action, name, value) =>
+    mutateSoftware(() => nvm.change(action, name, value)));
 
   ipcMain.handle('shell:read', () => shellMutation(async () => shellSnapshot(await zsh.read(await zsh.effectiveFile()))));
   ipcMain.handle('shell:preview', (_event, contents, changes) => {

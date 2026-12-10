@@ -18,6 +18,9 @@ const probe = `for candidate in "$@"; do
     ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
     continue
   fi
+  if [[ "$candidate" == nvm ]] && zmodload zsh/parameter && [[ -n "$functions_source[nvm]" ]]; then
+    location="$functions_source[nvm]"
+  fi
   printf '\\036%s\\037' "$location"
   COREPACK_ENABLE_NETWORK=0 "$candidate" --version 2>/dev/null | /usr/bin/head -n 1
   exit
@@ -50,7 +53,10 @@ async function inventory() {
       fs.stat(location).then(stat => stat.isDirectory() ? location : null, () => null)));
     const location = found.find(Boolean) || await exec('/usr/bin/mdfind', ['kMDItemCFBundleIdentifier == "' + bundle + '"'],
       { timeout: 4_000 }).then(({ stdout }) => stdout.split('\n').find(value => value.endsWith('.app')), () => null);
-    results.push({ name, installed: Boolean(location), location });
+    const version = location && await exec('/usr/libexec/PlistBuddy',
+      ['-c', 'Print :CFBundleShortVersionString', path.join(location, 'Contents', 'Info.plist')],
+      { timeout: 4_000 }).then(({ stdout }) => stdout.trim(), () => null);
+    results.push({ name, installed: Boolean(location), location, version });
   }
   return results;
 }

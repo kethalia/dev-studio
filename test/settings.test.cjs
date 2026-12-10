@@ -6,6 +6,7 @@ const test = require('node:test');
 const { applySettings, readSettings } = require('../packages/core/zsh-settings.cjs');
 const zsh = require('../packages/macos/zsh-config.cjs');
 const { argumentsFor } = require('../packages/macos/nvm.cjs');
+const { compareVersions, nodeVersions } = require('../packages/core/versions.cjs');
 const { checkRelease, releaseStatus } = require('../packages/core/releases.cjs');
 
 test('previews simple settings while keeping custom zsh code and comments', () => {
@@ -70,4 +71,23 @@ test('release checks compare numeric versions and reject unsafe downloads and ma
   }), expected);
   await assert.rejects(checkRelease(feed, '0.9.9', async () => new Response('{')), /JSON/);
   await assert.rejects(checkRelease(feed, '0.9.9', async () => new Response('x'.repeat(65 * 1024))), /64 KB/);
+});
+
+test('the plugin picker can edit multiline lists while preserving custom names and surrounding lines', () => {
+  const file = 'plugins=(\n  git\n  custom-plugin\n) # keep\nHISTSIZE=1000\n';
+  assert.equal(readSettings(file).plugins, 'git custom-plugin');
+  assert.equal(applySettings(file, { plugins: 'git custom-plugin docker' }),
+    'plugins=(\n  git\n  custom-plugin\n  docker\n) # keep\nHISTSIZE=1000\n');
+  assert.equal(readSettings('plugins=(\n  "$custom"\n)\n').plugins, null);
+});
+
+test('the Node catalog orders stable ARM64 releases and compares installed versions with status prefixes', () => {
+  const files = ['osx-arm64-tar'];
+  assert.deepEqual(nodeVersions([
+    { version: 'v22.9.0', files, lts: 'Jod' },
+    { version: 'v22.10.0', files, lts: false },
+    { version: 'v24.0.0-rc.1', files },
+    { version: 'v14.0.0', files: ['osx-x64-pkg'] }
+  ]), [{ version: 'v22.10.0', lts: null }, { version: 'v22.9.0', lts: 'Jod' }]);
+  assert.ok(compareVersions('3.13.10', 'Python 3.13.9') > 0);
 });

@@ -8,7 +8,23 @@ const definitions = {
 function locate(lines, { variable, pattern }) {
   const candidates = lines.map((line, index) => ({ index, match: line.match(pattern), line }))
     .filter(({ line }) => new RegExp('^\\s*(?:export\\s+)?' + variable + '\\s*=').test(line));
-  return candidates.length === 1 && candidates[0].match ? candidates[0] : null;
+  if (candidates.length !== 1) return null;
+  const found = candidates[0];
+  if (found.match) return found;
+  if (variable !== 'plugins' || !/^([ \t]*plugins=\()[ \t]*$/.test(found.line)) return null;
+
+  const start = found.index;
+  const close = lines.slice(start + 1).findIndex(line => /^[ \t]*\)[ \t]*(?:#.*)?$/.test(line));
+  if (close < 0) return null;
+  const end = start + close + 1;
+  const body = lines.slice(start + 1, end);
+  if (!body.every(line => /^[ \t\w.-]*$/.test(line))) return null;
+  return {
+    index: start,
+    end,
+    indent: body.find(line => line.trim())?.match(/^[ \t]*/)?.[0] ?? '  ',
+    match: [null, found.line, body.join(' ').trim().replace(/\s+/g, ' '), lines[end]]
+  };
 }
 
 function readSettings(contents) {
@@ -33,7 +49,12 @@ function applySettings(contents, changes) {
     } else {
       const valid = field === 'plugins' ? /^(?:[\w.-]+(?:[ \t]+[\w.-]+)*)?$/ : /^\d{1,9}$/;
       if (!valid.test(value)) throw new Error('Invalid value for ' + definition.variable + '.');
-      lines[found.index] = match[1] + value + match[3];
+      if (found.end !== undefined) {
+        const plugins = value.split(/\s+/).filter(Boolean).map(plugin => found.indent + plugin);
+        lines.splice(found.index + 1, found.end - found.index - 1, ...plugins);
+      } else {
+        lines[found.index] = match[1] + value + match[3];
+      }
     }
   }
   return lines.join(eol);

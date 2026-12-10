@@ -7,138 +7,136 @@
   <title>Dev Studio</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="renderer.js"></script>
+  <script defer src="shell-catalog.js"></script>
   <script defer src="settings.js"></script>
+  <script defer src="software.js"></script>
 </head>
 <body>
-  <aside>
-    <div class="brand"><span aria-hidden="true">DS</span> Dev Studio</div>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">⌁</span> Dev Studio</div>
     <nav aria-label="Workspace">
-      <button type="button" aria-current="page" data-page="repositories">Repositories</button>
-      <button type="button" data-page="tools">Tools</button>
-      <button type="button" data-page="node">Node versions</button>
-      <button type="button" data-page="shell">Shell</button>
-      <button type="button" data-page="updates">Updates</button>
+      <button type="button" aria-current="page" data-page="repositories"><span aria-hidden="true">▤</span> Projects</button>
+      <button type="button" data-page="tools"><span aria-hidden="true">◇</span> Tools</button>
+      <button type="button" data-page="apps"><span aria-hidden="true">▦</span> Apps</button>
+      <button type="button" data-page="node"><span aria-hidden="true">⎇</span> Node.js</button>
+      <button type="button" data-page="shell"><span aria-hidden="true">›</span> Terminal setup</button>
+      <button type="button" data-page="updates"><span aria-hidden="true">◴</span> Updates <b id="update-count" hidden></b></button>
     </nav>
-    <div class="location" id="location" title="Projects directory">~/Projects</div>
+    <div class="location" id="location" title="Projects folder"><span aria-hidden="true">●</span> On this Mac</div>
   </aside>
   <main>
-    <div id="update-banner" class="notice" hidden>
-      <span id="update-banner-text"></span>
-      <button type="button" id="update-banner-open">View update</button>
-    </div>
-    <section id="repositories" aria-labelledby="repo-title">
-      <header>
-        <div><h1 id="repo-title">Repositories</h1><p id="summary">Scanning your projects…</p></div>
-        <button id="refresh" type="button">Rescan</button>
+    <section id="repositories" class="pane" aria-labelledby="repo-title">
+      <header class="page-heading">
+        <div><h1 id="repo-title">Projects</h1><p>Get the latest changes for your GitLab projects.</p></div>
+        <div class="controls"><button id="refresh" type="button">Rescan folder</button><button id="clone-open" type="button" class="primary">Add a project</button></div>
       </header>
-      <form id="clone-form">
-        <label for="clone-url">GitLab clone URL</label>
-        <div class="controls">
-          <input id="clone-url" type="text" placeholder="git@gitlab.com:group/project.git" required maxlength="2048">
-          <button type="submit" class="primary">Clone</button>
-        </div>
-      </form>
+      <div class="pulse" id="repo-pulse">
+        <div><span class="pulse-dot gold" aria-hidden="true"></span><strong id="incoming-count">—</strong><span>with new changes</span></div>
+        <div><span class="pulse-dot blue" aria-hidden="true"></span><strong id="watch-count">—</strong><span>watched</span></div>
+        <div><span class="pulse-dot white" aria-hidden="true"></span><strong id="repo-count">—</strong><span>projects on this Mac</span></div>
+      </div>
       <div class="controls toolbar">
-        <input id="search" type="search" placeholder="Filter repositories" aria-label="Filter repositories">
-        <button type="button" id="fetch">Fetch all</button>
-        <button type="button" id="pull" class="primary">Pull all</button>
+        <input id="search" type="search" placeholder="Find a project" aria-label="Find a project">
+        <button type="button" id="fetch">Check for changes</button>
+        <button type="button" id="pull" class="primary">Download changes</button>
       </div>
       <output id="message" aria-live="polite"></output>
-      <table>
-        <thead><tr>
-          <th><input id="select-all" type="checkbox" aria-label="Select all visible repositories"></th>
-          <th>Repository</th><th>Status</th><th>Last fetched</th><th>Watch</th>
-        </tr></thead>
-        <tbody id="repos"></tbody>
-      </table>
+      <div class="project-list">
+        <div class="project-table-head"><label><input id="select-all" type="checkbox"> Select all shown</label><span class="project-check">Last checked</span><span class="watch-heading">Notify me</span></div>
+        <div id="repos"></div>
+      </div>
+      <dialog id="clone-dialog" aria-labelledby="clone-title">
+        <form id="clone-form">
+          <h2 id="clone-title">Add a GitLab project</h2>
+          <p>Copy the clone link from GitLab. Dev Studio puts the project in its group’s folder under ~/Projects.</p>
+          <label for="clone-url">GitLab clone link</label>
+          <input id="clone-url" type="text" placeholder="git@gitlab.com:group/project.git" required maxlength="2048">
+          <output id="clone-error" aria-live="polite"></output>
+          <div class="controls dialog-actions"><button type="button" id="clone-close">Cancel</button><button type="submit" class="primary">Add project</button></div>
+        </form>
+      </dialog>
     </section>
-    <section id="tools" aria-labelledby="tool-title" hidden>
-      <header>
-        <div><h1 id="tool-title">Tools</h1><p>Installed apps and tools available in your zsh environment.</p></div>
-        <button id="detect" type="button">Detect again</button>
-      </header>
-      <output id="tool-message" aria-live="polite"></output>
-      <table>
-        <thead><tr><th>Tool</th><th>Status</th><th>Version and location</th></tr></thead>
-        <tbody id="tool-list"></tbody>
-      </table>
+    <section id="tools" class="pane" aria-labelledby="tool-title" hidden>
+      <header class="page-heading"><div><h1 id="tool-title">Tools</h1><p>Find the tools installed on this Mac and manage available versions.</p></div><button id="detect" type="button">Check for updates</button></header>
+      <output id="tool-message" aria-live="polite"></output><div class="software-list" id="tool-list"></div>
     </section>
-    <section id="node" aria-labelledby="node-title" hidden>
-      <header>
-        <div><h1 id="node-title">Node versions</h1><p>Manage Node.js through your existing nvm installation.</p></div>
-        <button type="button" id="nvm-refresh">Refresh</button>
-      </header>
+    <section id="apps" class="pane" aria-labelledby="apps-title" hidden>
+      <header class="page-heading"><div><h1 id="apps-title">Apps</h1><p>Manage Visual Studio Code and iTerm2.</p></div><button id="app-detect" type="button">Check for updates</button></header>
+      <output id="app-message" aria-live="polite"></output><div class="software-list" id="app-list"></div>
+    </section>
+    <section id="node" class="pane" aria-labelledby="node-title" hidden>
+      <header class="page-heading"><div><h1 id="node-title">Node.js versions</h1><p>Install a version for a project or choose what new terminals use.</p></div><button type="button" id="nvm-refresh">Refresh versions</button></header>
       <output id="nvm-message" aria-live="polite"></output>
       <div id="nvm-controls" hidden>
-        <p id="nvm-summary" class="setting-summary"></p>
-        <form id="nvm-install">
-          <label for="nvm-version">Install a Node version</label>
-          <div class="controls">
-            <input id="nvm-version" type="text" placeholder="22 or lts/*" required maxlength="100">
-            <button type="submit" class="primary">Install</button>
+        <div id="nvm-summary" class="node-summary"></div>
+        <div class="section-title"><h2>Browse versions</h2><label><input type="checkbox" id="node-installed"> Installed only</label></div>
+        <div class="version-tree" id="nvm-versions"></div>
+        <details class="advanced">
+          <summary>Version shortcuts and manual install</summary>
+          <div class="advanced-body">
+            <form id="nvm-install">
+              <label for="nvm-version">Install by version</label><div class="controls"><input id="nvm-version" placeholder="22 or lts/*" required maxlength="100"><button type="submit">Install</button></div>
+            </form>
+            <form id="nvm-alias">
+              <div class="controls wrapped"><label for="alias-name">Shortcut name</label><input id="alias-name" placeholder="work" required maxlength="100"><label for="alias-target">Points to</label><input id="alias-target" placeholder="22" maxlength="100"><button type="submit">Save shortcut</button><button type="button" id="alias-remove">Remove</button></div>
+            </form>
+            <pre id="nvm-aliases"></pre>
           </div>
-        </form>
-        <table>
-          <thead><tr><th>Installed version</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody id="nvm-versions"></tbody>
-        </table>
-        <h2>Aliases</h2>
-        <form id="nvm-alias">
-          <div class="controls wrapped">
-            <label for="alias-name">Alias</label>
-            <input id="alias-name" type="text" placeholder="default" required maxlength="100">
-            <label for="alias-target">Target</label>
-            <input id="alias-target" type="text" placeholder="22" maxlength="100">
-            <button type="submit" class="primary">Save alias</button>
-            <button type="button" id="alias-remove">Remove alias</button>
-          </div>
-        </form>
-        <pre id="nvm-aliases"></pre>
+        </details>
       </div>
     </section>
-    <section id="shell" aria-labelledby="shell-title" hidden>
-      <header>
-        <div><h1 id="shell-title">Shell</h1><p id="shell-path">Manage your effective .zshrc.</p></div>
-        <button type="button" id="shell-reload">Reload</button>
-      </header>
+    <section id="shell" class="pane" aria-labelledby="shell-title" hidden>
+      <header class="page-heading"><div><h1 id="shell-title">Terminal setup</h1><p>Choose how your terminal looks and what shortcuts it offers.</p></div><button type="button" id="shell-reload">Reload settings</button></header>
       <output id="shell-message" aria-live="polite"></output>
       <div id="shell-controls" hidden>
-        <form id="shell-settings">
-          <div class="field-grid">
-            <label for="shell-theme">Oh My Zsh theme</label><input id="shell-theme" type="text">
-            <label for="shell-plugins">Plugins, space separated</label><input id="shell-plugins" type="text">
-            <label for="shell-history-size">History size (HISTSIZE)</label><input id="shell-history-size" type="text" inputmode="numeric">
-            <label for="shell-save-history">Saved history (SAVEHIST)</label><input id="shell-save-history" type="text" inputmode="numeric">
+        <div id="shell-managed">
+          <div class="section-title"><div><h2>Choose a theme</h2><p id="theme-current"></p></div><button type="button" class="link-button" id="theme-guide">Browse Oh My Zsh themes</button></div>
+          <div class="theme-grid" id="theme-list" role="group" aria-label="Terminal themes"></div>
+          <div class="section-title"><div><h2>Terminal shortcuts</h2><p>Turn on the extras you want to use in Terminal.</p></div></div>
+          <details class="plugin-picker" id="shell-plugin-picker"><summary id="plugin-summary">Choose plugins</summary><div id="plugin-list"></div></details>
+        </div>
+        <p id="shell-custom" class="callout" hidden>This setup uses custom values or has no Oh My Zsh theme or plugin list. You can edit those settings in the file below.</p>
+        <details class="advanced" id="shell-advanced">
+          <summary>Advanced settings and file preview</summary>
+          <div class="advanced-body">
+            <p id="shell-path"></p>
+            <form id="shell-settings"><div class="field-grid">
+              <label for="shell-theme">Theme name</label><input id="shell-theme">
+              <label for="shell-plugins">Plugin names</label><input id="shell-plugins">
+              <label for="shell-history-size">Commands to keep in memory</label><input id="shell-history-size" inputmode="numeric">
+              <label for="shell-save-history">Commands to save across sessions</label><input id="shell-save-history" inputmode="numeric">
+            </div><button type="submit">Apply to preview</button></form>
+            <div class="file-grid"><label for="shell-original">On disk<textarea id="shell-original" readonly spellcheck="false"></textarea></label><label for="shell-proposed">Proposed .zshrc<textarea id="shell-proposed" spellcheck="false"></textarea></label></div>
           </div>
-          <p>Custom, multiline, or absent settings can be edited in the proposed file.</p>
-          <button type="submit">Apply to preview</button>
-        </form>
-        <div class="file-grid">
-          <label for="shell-original">On disk<textarea id="shell-original" readonly spellcheck="false"></textarea></label>
-          <label for="shell-proposed">Proposed .zshrc<textarea id="shell-proposed" spellcheck="false"></textarea></label>
-        </div>
-        <div class="controls toolbar">
-          <button type="button" id="shell-save" class="primary">Validate and save</button>
-          <button type="button" id="shell-reset">Discard edits</button>
-        </div>
+        </details>
+        <div class="save-bar"><p id="shell-save-status" aria-live="polite">A backup is created when you save.</p><div class="controls"><button type="button" id="shell-reset">Discard edits</button><button type="button" id="shell-save" class="primary">Save settings</button></div></div>
       </div>
     </section>
-    <section id="updates" aria-labelledby="update-title" hidden>
-      <header>
-        <div><h1 id="update-title">Updates</h1><p id="update-version"></p></div>
-        <button type="button" id="update-check">Check now</button>
-      </header>
-      <form id="update-form">
-        <label for="update-url">HTTPS release feed URL</label>
-        <div class="controls">
-          <input id="update-url" type="text" placeholder="https://example.com/dev-studio-release.json" maxlength="2048">
-          <button type="submit" class="primary">Save feed</button>
-        </div>
-        <p>Leave blank to turn off update checks.</p>
-      </form>
-      <output id="update-message" aria-live="polite"></output>
-      <button type="button" id="update-download" class="primary" hidden>Open download</button>
+    <section id="updates" class="pane" aria-labelledby="update-title" hidden>
+      <header class="page-heading"><div><h1 id="update-title">Updates</h1><p>See what’s new across your projects, tools, and apps.</p></div><button type="button" id="update-check">Check now</button></header>
+      <output id="updates-status" aria-live="polite"></output>
+      <div class="update-groups">
+        <section><h2>Projects</h2><div id="repo-updates"></div></section>
+        <section><h2>Tools and apps</h2><div id="software-updates"></div></section>
+        <section><h2>Dev Studio</h2><p id="update-version"></p><output id="update-message" aria-live="polite"></output><button type="button" id="update-download" class="primary" hidden>Open download</button></section>
+      </div>
+      <details class="advanced"><summary>Dev Studio release feed</summary><div class="advanced-body">
+        <form id="update-form"><label for="update-url">HTTPS release feed URL</label><div class="controls"><input id="update-url" placeholder="https://example.com/dev-studio-release.json" maxlength="2048"><button type="submit">Save feed</button></div></form>
+      </div></details>
     </section>
+    <dialog id="version-dialog" aria-labelledby="version-title">
+      <form id="version-form">
+        <h2 id="version-title">Choose a version</h2>
+        <p id="version-help"></p>
+        <label id="version-label" for="version-choice">Available version</label>
+        <select id="version-choice"></select>
+        <output id="version-message" aria-live="polite"></output>
+        <div class="controls dialog-actions">
+          <button type="button" class="link-button" id="version-source">Open publisher’s releases</button>
+          <button type="button" id="version-close">Close</button><button type="submit" class="primary" id="version-confirm">Use this version</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

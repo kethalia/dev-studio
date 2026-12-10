@@ -10,14 +10,16 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 
 ## Desktop features
 
-- Discover existing clones under `~/Projects`. Paste a GitLab SSH or HTTPS clone URL to create a clone under its full namespace and project name. Dev Studio uses the existing Git credential configuration.
-- Review branch status, working tree changes, and incoming commits. Select one or more repositories for fetch or pull, or leave the selection empty to operate on all. Pull fast-forwards clean tracking branches and reports which repositories were skipped.
-- Enable **Watch** for repos to fetch every three minutes while Dev Studio runs. The macOS menu bar keeps checks available after the window closes. Notifications respect macOS notification settings.
-- Inspect the tools detected through your login shell and the desktop apps indexed by macOS.
+- **Projects** groups GitLab projects by what needs attention. Add a project from its GitLab clone link, check for changes, or download updates for one or more projects. New clones use the GitLab namespace under \`~/Projects\`. Downloads fast-forward clean tracking branches and report why other projects were skipped.
+- Turn on **Notify me** for individual projects. Dev Studio checks them every three minutes while it runs, including from the macOS menu bar.
+- **Tools** shows locally installed tools and update availability. **Apps** covers VS Code and iTerm2. The version picker shows Homebrew upgrades and version-specific publisher releases when available.
+- **Node.js** lists published Apple-silicon releases by major, minor, and patch. Install versions through nvm and choose the default for new terminals. Version shortcuts are under the advanced controls.
+- **Terminal setup** previews Oh My Zsh themes and offers a multi-select for plugins with links to their documentation. Use the advanced file preview for custom config. Dev Studio validates syntax, checks for external edits, and creates a backup before saving.
+- **Updates** brings together remote project changes, tracked tool and app releases, and the optional Dev Studio release feed. Software checks run shortly after startup and then every six hours. New software updates generate macOS notifications when the OS permits them.
 
-- Manage installed Node versions, aliases, and the default version through the nvm loaded by your zsh login shell.
-- Preview changes to Oh My Zsh theme, plugins, and simple history settings. Use the proposed file editor for custom configuration. Dev Studio validates syntax, checks for external edits, and saves a backup beside the effective file before replacing it.
-- Set an optional HTTPS release feed in **Updates**. The app checks it on launch and every six hours and shows a notice when a newer stable release is available. Downloads open in the browser.
+## Changing versions
+
+Dev Studio can install specific Node releases through nvm. It can also change versions for npm-managed tools and a clean nvm checkout from the official Git repository. It can upgrade recognized Homebrew formulas and casks. Older Homebrew releases, bundled tools, and installations from another installer use the publisher’s release or download page. Dev Studio leaves the final installation to that installer. Update checks cover the tools listed in Dev Studio.
 
 ## Release feed
 

@@ -117,4 +117,4 @@ async function clone(root, input) {
   return target;
 }
 
-module.exports = { clone, discover, status, sync };
+module.exports = { clone, discover, git, status, sync };

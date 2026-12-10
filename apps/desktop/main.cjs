@@ -4,13 +4,17 @@ const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
 
+const { registerSoftware } = require('./software-main.cjs');
 const { registerLocalFeatures } = require('./local-features.cjs');
 
 const root = path.join(app.getPath('home'), 'Projects');
 let window;
+const software = registerSoftware(status => {
+  if (window && !window.isDestroyed()) window.webContents.send('software:changed', status);
+});
 const startLocalFeatures = registerLocalFeatures(status => {
   if (window && !window.isDestroyed()) window.webContents.send('updates:changed', status);
-});
+}, software.mutate);
 let tray;
 let preferences;
 let queue = Promise.resolve();
@@ -20,6 +24,7 @@ let localTimer;
 let scan = { repos: [], failures: [] };
 let subscriptions = new Set();
 const lastCheck = new Map();
+const checkErrors = new Set();
 const notified = new Map();
 
 function serialize(action) {
@@ -33,7 +38,7 @@ function snapshot() {
     root, failures: scan.failures,
     repos: scan.repos.map(repo => ({
       ...repo, name: path.relative(root, repo.directory), subscribed: subscriptions.has(repo.directory),
-      lastCheck: lastCheck.get(repo.directory) ?? null
+      lastCheck: lastCheck.get(repo.directory) ?? null, checkFailed: checkErrors.has(repo.directory)
     }))
   };
 }
@@ -51,9 +56,13 @@ async function refresh() {
 async function operate(directory, operation) {
   try {
     const result = await git.sync(directory, operation);
-    if (result.state === 'done' || result.repo.remote) lastCheck.set(directory, new Date().toISOString());
+    if (result.state === 'done' || result.repo.remote) {
+      lastCheck.set(directory, new Date().toISOString());
+      checkErrors.delete(directory);
+    }
     return { directory, state: result.state, message: result.message, repo: result.repo };
   } catch {
+    checkErrors.add(directory);
     return { directory, state: 'error', message: 'Git operation failed. Check the remote, credentials, or Git status in Terminal.' };
   }
 }
@@ -92,7 +101,7 @@ function createWindow() {
   }
   window = new BrowserWindow({
     width: 1130, height: 760, minWidth: 750, minHeight: 540,
-    backgroundColor: '#f5f4ef',
+    backgroundColor: '#f0f3f9',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true }
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -144,6 +153,7 @@ app.whenReady().then(async () => {
   const saved = await fs.readFile(preferences, 'utf8').then(JSON.parse).catch(() => []);
   if (Array.isArray(saved)) subscriptions = new Set(saved.filter(value => typeof value === 'string'));
   await startLocalFeatures();
+  await software.start();
   createWindow();
   if (process.platform === 'darwin') {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><path fill="none" stroke="#000" stroke-width="1.5" d="M3 4h12v10H3z M6 7l2 2-2 2 M9 11h3"/></svg>';

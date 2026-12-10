@@ -12,7 +12,7 @@ const targets = await packager({
   arch: 'arm64',
   out: 'dist',
   overwrite: true,
-  ignore: /^\/(dist|test)(\/|$)/,
+  ignore: /^\/(dist|test|\.agents|skills-lock\.json)(\/|$)/,
   electronVersion: metadata.devDependencies.electron
 });
 

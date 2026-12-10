@@ -1,0 +1,110 @@
+/* Theme selects light or dark. Each palette supplies colors for both. */
+:root {
+  color-scheme: light dark;
+  color: var(--ink);
+  background: var(--canvas);
+  --accent-text: var(--action);
+  --hover: color-mix(in srgb, var(--selected) 62%, var(--paper));
+  --dialog-overlay: light-dark(#21123260, #090b10bb);
+  --dialog-shadow: light-dark(#29133d30, #00000064);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+[data-palette="graphite"] {
+  --canvas: light-dark(#f8f5f0, #18191d);
+  --rail: light-dark(#eee9e2, #202125);
+  --paper: light-dark(#fffefd, #222328);
+  --section: light-dark(#f3ece1, #282a30);
+  --line: light-dark(#dfd6c9, #393b44);
+  --ink: light-dark(#29241f, #f2f1f1);
+  --muted: light-dark(#61584e, #b0b1bc);
+  --action: light-dark(#835721, #e9c598);
+  --on-action: light-dark(#ffffff, #362613);
+  --action-hover: light-dark(#6b4218, #f6d5aa);
+  --selected: light-dark(#efe2cf, #373026);
+  --check-border: light-dark(#887565, #797783);
+  --check-surface: light-dark(#fffefd, #24252c);
+  --attention: light-dark(#70430e, #f3c488);
+}
+[data-palette="midnight"] {
+  --canvas: light-dark(#f1f5fb, #111a2b);
+  --rail: light-dark(#e7eefb, #18243a);
+  --paper: light-dark(#ffffff, #1a2640);
+  --section: light-dark(#eaf0fb, #1f2e4a);
+  --line: light-dark(#d6e0f0, #324465);
+  --ink: light-dark(#1d2c49, #eef4ff);
+  --muted: light-dark(#53647e, #a9bbdc);
+  --action: light-dark(#3159a3, #a9c5ff);
+  --on-action: light-dark(#ffffff, #12254b);
+  --action-hover: light-dark(#234784, #c1d5ff);
+  --selected: light-dark(#dde8fc, #2b3c61);
+  --check-border: light-dark(#7083a6, #667d9f);
+  --check-surface: light-dark(#ffffff, #1d2944);
+  --attention: light-dark(#70430e, #f3c886);
+}
+[data-palette="pine"] {
+  --canvas: light-dark(#f4f7ef, #15201a);
+  --rail: light-dark(#e7efe4, #1b2b21);
+  --paper: light-dark(#fdfffc, #1f2e24);
+  --section: light-dark(#eaf2e6, #26372b);
+  --line: light-dark(#d7e3d3, #3a5141);
+  --ink: light-dark(#26352a, #eef5e9);
+  --muted: light-dark(#546855, #b3c8b7);
+  --action: light-dark(#43653d, #c5dba8);
+  --on-action: light-dark(#ffffff, #29361a);
+  --action-hover: light-dark(#34522e, #d6e8be);
+  --selected: light-dark(#dce9d5, #354632);
+  --check-border: light-dark(#6e896f, #718a76);
+  --check-surface: light-dark(#fdfffc, #223328);
+  --attention: light-dark(#70430e, #efd29a);
+}
+:root:not([data-palette]),
+[data-palette="plum"] {
+  --canvas: light-dark(#f8f6fb, #211a29);
+  --rail: light-dark(#efebf5, #2a2134);
+  --paper: light-dark(#ffffff, #2c2336);
+  --section: light-dark(#f5effa, #372a44);
+  --line: light-dark(#e4deed, #4e3c60);
+  --ink: light-dark(#27213a, #fbf0ff);
+  --muted: light-dark(#6a6279, #d0bad7);
+  --action: light-dark(#644299, #e9bdef);
+  --on-action: light-dark(#ffffff, #3b1945);
+  --action-hover: light-dark(#543581, #f0d0f4);
+  --selected: light-dark(#e8dcf8, #50365b);
+  --check-border: light-dark(#857396, #8e759e);
+  --check-surface: light-dark(#ffffff, #30263c);
+  --attention: light-dark(#70430e, #f2c78f);
+}
+[data-palette="ember"] {
+  --canvas: light-dark(#fcf5f0, #241916);
+  --rail: light-dark(#f5e9e2, #2f211c);
+  --paper: light-dark(#fffdfb, #2e211d);
+  --section: light-dark(#f9ece5, #3b2a25);
+  --line: light-dark(#e8dbd2, #533e36);
+  --ink: light-dark(#37251e, #fff1e9);
+  --muted: light-dark(#736156, #d5bbb0);
+  --action: light-dark(#a0492a, #ffbc9b);
+  --on-action: light-dark(#ffffff, #442013);
+  --action-hover: light-dark(#87371c, #ffd0b6);
+  --selected: light-dark(#f7ded0, #51362c);
+  --check-border: light-dark(#9e7869, #907668);
+  --check-surface: light-dark(#fffdfb, #332620);
+  --attention: light-dark(#70430e, #ffd596);
+}
+[data-palette="deep-teal"] {
+  --canvas: light-dark(#f0f7f6, #0f2022);
+  --rail: light-dark(#e2efee, #142a2c);
+  --paper: light-dark(#fcffff, #182d30);
+  --section: light-dark(#e8f4f2, #1c373a);
+  --line: light-dark(#d0e3e1, #305052);
+  --ink: light-dark(#1c3735, #edf8f7);
+  --muted: light-dark(#456966, #abd0cd);
+  --action: light-dark(#246663, #a9e3da);
+  --on-action: light-dark(#ffffff, #113c38);
+  --action-hover: light-dark(#1b514e, #c1eee8);
+  --selected: light-dark(#d5eeea, #254546);
+  --check-border: light-dark(#6b8985, #658e8c);
+  --check-surface: light-dark(#fcffff, #1c3536);
+  --attention: light-dark(#70430e, #f0ca8e);
+}

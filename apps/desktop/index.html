@@ -7,6 +7,8 @@
   <title>Dev Studio</title>
   <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="appearance/palettes.css">
+  <link rel="stylesheet" href="appearance/settings.css">
   <link rel="stylesheet" href="projects/components.css">
   <script defer src="renderer.js"></script>
   <script defer src="generated/projects.js"></script>
@@ -27,6 +29,9 @@
         <button type="button" data-page="apps"><span class="icon icon-apps" aria-hidden="true"></span> Apps</button>
         <button type="button" data-page="node"><span class="icon icon-branch" aria-hidden="true"></span> Node.js</button>
         <button type="button" data-page="shell"><span class="icon icon-terminal" aria-hidden="true"></span> Terminal setup</button>
+      </div>
+      <div class="nav-group nav-secondary">
+        <button type="button" data-page="settings"><span class="icon icon-settings" aria-hidden="true"></span> Settings</button>
       </div>
     </nav>
     <div class="location" id="location" title="Projects folder"><span class="icon icon-device" aria-hidden="true"></span> On this Mac</div>
@@ -106,6 +111,7 @@
         <form id="update-form"><label for="update-url">HTTPS release feed URL</label><div class="controls"><input id="update-url" placeholder="https://example.com/dev-studio-release.json" maxlength="2048"><button type="submit">Save feed</button></div></form>
       </div></details>
     </section>
+    <section id="settings" class="pane" aria-labelledby="settings-title" hidden></section>
     <dialog id="version-dialog" aria-labelledby="version-title">
       <form id="version-form">
         <div class="dialog-heading">

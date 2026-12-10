@@ -9,7 +9,7 @@ const source = path.dirname(require.resolve('lucide-static/package.json'));
 const destination = fileURLToPath(new URL('../apps/desktop/icons/', import.meta.url));
 const icons = [
   'arrow-down-to-line', 'bell', 'chevron-right', 'chevrons-up-down', 'external-link',
-  'folders', 'git-branch', 'laptop', 'layout-grid', 'plus', 'refresh-cw', 'search',
+  'folders', 'git-branch', 'laptop', 'layout-grid', 'plus', 'refresh-cw', 'search', 'settings',
   'square-terminal', 'terminal', 'wrench', 'x'
 ];
 

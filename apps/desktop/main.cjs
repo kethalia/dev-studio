@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
+const { loadAppearance } = require('./appearance/store.cjs');
 
 const { registerSoftware } = require('./software-main.cjs');
 const { registerLocalFeatures } = require('./local-features.cjs');
@@ -17,6 +18,7 @@ const startLocalFeatures = registerLocalFeatures(status => {
 }, software.mutate);
 let tray;
 let preferences;
+let appearance;
 let queue = Promise.resolve();
 let polling = false;
 let timer;
@@ -101,7 +103,7 @@ function createWindow() {
   }
   window = new BrowserWindow({
     width: 1130, height: 760, minWidth: 750, minHeight: 540,
-    backgroundColor: '#f8f6fb',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#211a29' : '#f8f6fb',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true }
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -146,10 +148,18 @@ ipcMain.handle('repositories:subscribe', (_event, directory, enabled) => seriali
   publish();
 }));
 ipcMain.handle('tools:inventory', () => inventory());
+ipcMain.handle('appearance:read', () => appearance.read());
+ipcMain.handle('appearance:write', async (_event, patch) => {
+  const saved = await appearance.write(patch);
+  nativeTheme.themeSource = saved.theme;
+  return saved;
+});
 
 app.whenReady().then(async () => {
   preferences = path.join(app.getPath('userData'), 'subscriptions.json');
   await fs.mkdir(path.dirname(preferences), { recursive: true });
+  appearance = await loadAppearance(path.join(app.getPath('userData'), 'appearance.json'));
+  nativeTheme.themeSource = appearance.read().theme;
   const saved = await fs.readFile(preferences, 'utf8').then(JSON.parse).catch(() => []);
   if (Array.isArray(saved)) subscriptions = new Set(saved.filter(value => typeof value === 'string'));
   await startLocalFeatures();

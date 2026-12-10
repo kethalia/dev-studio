@@ -1,0 +1,82 @@
+.appearance-panel {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  max-width: 860px;
+  padding: 21px 24px;
+}
+.appearance-panel h2 { font-size: 19px; }
+.appearance-section {
+  display: grid;
+  gap: 12px;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--line);
+}
+.appearance-section:last-of-type { border: 0; padding-bottom: 4px; }
+.appearance-section h3 { margin: 0; font-size: 14px; }
+.appearance-section p { font-size: 13px; }
+.theme-mode-group {
+  display: inline-flex;
+  justify-self: start;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: var(--section);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.theme-mode-group .theme-mode {
+  min-height: 32px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  padding: 5px 11px;
+}
+.theme-mode-group .theme-mode[data-pressed] {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--accent-text);
+}
+.palette-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 9px;
+}
+.palette-options .palette-option {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 5px;
+  text-align: left;
+}
+.palette-options .palette-option[data-pressed] {
+  border-color: var(--action);
+  background: var(--hover);
+}
+.palette-preview {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  height: 49px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.preview-rail { background: var(--rail); border-right: 1px solid var(--line); }
+.preview-content { display: grid; align-content: center; gap: 5px; padding: 6px; }
+.preview-content > span { width: 76%; height: 7px; background: var(--section); border: 1px solid var(--line); border-radius: 3px; }
+.preview-content > i { width: 46%; height: 6px; background: var(--action); border-radius: 2px; }
+.palette-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 18px;
+  padding-inline: 3px;
+  gap: 3px;
+  font-size: 12px;
+}
+.palette-label svg { flex: none; color: var(--accent-text); }
+.appearance-message { margin: 9px 0 0; }
+@media (max-width: 580px) {
+  .appearance-panel { padding: 16px; }
+}

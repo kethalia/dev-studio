@@ -24,3 +24,5 @@
 .icon-terminal { --icon: url("icons/terminal.svg"); }
 .icon-tools { --icon: url("icons/wrench.svg"); }
 .icon-close { --icon: url("icons/x.svg"); }
+
+.icon-settings { --icon: url("icons/settings.svg"); }

@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('studio', {
     open: url => ipcRenderer.invoke('software:open', url),
     onChange: callback => ipcRenderer.on('software:changed', (_event, state) => callback(state))
   },
+  appearance: {
+    read: () => ipcRenderer.invoke('appearance:read'),
+    write: patch => ipcRenderer.invoke('appearance:write', patch)
+  },
   inventory: () => ipcRenderer.invoke('tools:inventory'),
   onChange: callback => {
     const listener = (_event, snapshot) => callback(snapshot);

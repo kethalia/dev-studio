@@ -17,6 +17,10 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 - **Terminal setup** previews Oh My Zsh themes and offers a multi-select for plugins with links to their documentation. Use the advanced file preview for custom config. Dev Studio validates syntax, checks for external edits, and creates a backup before saving.
 - **Updates** brings together remote project changes, tracked tool and app releases, and the optional Dev Studio release feed. Software checks run shortly after startup and then every six hours. New software updates generate macOS notifications when the OS permits them.
 
+## Appearance
+
+Open **Settings → Appearance** to select a theme and a color palette. The theme can follow macOS or be set to Light or Dark. All six palettes work with either theme, and Dev Studio remembers the two choices independently.
+
 ## Changing versions
 
 Open **Manage version** in Tools or Apps and select a published release. Dev Studio selects the installer from the detected setup:

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dev Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="renderer.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span aria-hidden="true">DS</span> Dev Studio</div>
+    <nav aria-label="Workspace">
+      <button type="button" aria-current="page" data-page="repositories">Repositories</button>
+      <button type="button" data-page="tools">Tools</button>
+    </nav>
+    <div class="location" id="location" title="Projects directory">~/Projects</div>
+  </aside>
+  <main>
+    <section id="repositories" aria-labelledby="repo-title">
+      <header>
+        <div><h1 id="repo-title">Repositories</h1><p id="summary">Scanning your projects…</p></div>
+        <button id="refresh" type="button">Rescan</button>
+      </header>
+      <form id="clone-form">
+        <label for="clone-url">GitLab clone URL</label>
+        <div class="controls">
+          <input id="clone-url" type="text" placeholder="git@gitlab.com:group/project.git" required maxlength="2048">
+          <button type="submit" class="primary">Clone</button>
+        </div>
+      </form>
+      <div class="controls toolbar">
+        <input id="search" type="search" placeholder="Filter repositories" aria-label="Filter repositories">
+        <button type="button" id="fetch">Fetch all</button>
+        <button type="button" id="pull" class="primary">Pull all</button>
+      </div>
+      <output id="message" aria-live="polite"></output>
+      <table>
+        <thead><tr>
+          <th><input id="select-all" type="checkbox" aria-label="Select all visible repositories"></th>
+          <th>Repository</th><th>Status</th><th>Last fetched</th><th>Watch</th>
+        </tr></thead>
+        <tbody id="repos"></tbody>
+      </table>
+    </section>
+    <section id="tools" aria-labelledby="tool-title" hidden>
+      <header>
+        <div><h1 id="tool-title">Tools</h1><p>Installed apps and tools available in your zsh environment.</p></div>
+        <button id="detect" type="button">Detect again</button>
+      </header>
+      <output id="tool-message" aria-live="polite"></output>
+      <table>
+        <thead><tr><th>Tool</th><th>Status</th><th>Version and location</th></tr></thead>
+        <tbody id="tool-list"></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

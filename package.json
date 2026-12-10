@@ -1,0 +1,17 @@
+{
+  "name": "dev-studio-workspace",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "start": "npm run start --workspace @dev-studio/desktop",
+    "test": "node --test test/*.test.cjs",
+    "package:mac": "electron-packager . 'Dev Studio' --platform=darwin --arch=arm64 --out=dist --overwrite --ignore='^/(dist|test)(/|$)' --electron-version=42.2.0"
+  },
+  "productName": "Dev Studio",
+  "main": "apps/desktop/main.cjs",
+  "version": "0.1.0",
+  "devDependencies": {
+    "@electron/packager": "^19.0.0",
+    "electron": "42.2.0"
+  }
+}

@@ -1,0 +1,1 @@
+{"name":"@dev-studio/desktop","private":true,"scripts":{"start":"electron ../.."}}

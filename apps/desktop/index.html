@@ -7,7 +7,9 @@
   <title>Dev Studio</title>
   <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="projects/components.css">
   <script defer src="renderer.js"></script>
+  <script defer src="generated/projects.js"></script>
   <script defer src="shell-catalog.js"></script>
   <script defer src="settings.js"></script>
   <script defer src="software.js"></script>
@@ -30,40 +32,7 @@
     <div class="location" id="location" title="Projects folder"><span class="icon icon-device" aria-hidden="true"></span> On this Mac</div>
   </aside>
   <main>
-    <section id="repositories" class="pane" aria-labelledby="repo-title">
-      <header class="page-heading">
-        <div><h1 id="repo-title">Projects</h1><p>Get the latest changes for your GitLab projects.</p></div>
-        <div class="controls"><button id="refresh" class="with-icon quiet" type="button"><span class="icon icon-refresh" aria-hidden="true"></span> Rescan folder</button><button id="clone-open" type="button" class="primary with-icon"><span class="icon icon-add" aria-hidden="true"></span> Add a project</button></div>
-      </header>
-      <div class="pulse" id="repo-pulse">
-        <div><span class="pulse-dot gold" aria-hidden="true"></span><strong id="incoming-count">—</strong><span>with new changes</span></div>
-        <div><span class="pulse-dot blue" aria-hidden="true"></span><strong id="watch-count">—</strong><span>watched</span></div>
-        <div><span class="pulse-dot white" aria-hidden="true"></span><strong id="repo-count">—</strong><span>projects on this Mac</span></div>
-      </div>
-      <div class="controls toolbar">
-        <label class="search-control"><span class="icon icon-search" aria-hidden="true"></span><input id="search" type="search" placeholder="Find a project" aria-label="Find a project"></label>
-        <button type="button" id="fetch" class="with-icon"><span class="icon icon-refresh" aria-hidden="true"></span><span id="fetch-label">Check for changes</span></button>
-        <button type="button" id="pull" class="primary with-icon"><span class="icon icon-download" aria-hidden="true"></span><span id="pull-label">Download changes</span></button>
-      </div>
-      <output id="message" aria-live="polite"></output>
-      <div class="project-list">
-        <div class="project-table-head"><label><input id="select-all" type="checkbox"> Select all shown</label><span class="project-check">Last checked</span><span class="watch-heading">Notify me</span></div>
-        <div id="repos"></div>
-      </div>
-      <dialog id="clone-dialog" aria-labelledby="clone-title">
-        <form id="clone-form">
-          <div class="dialog-heading">
-            <h2 id="clone-title">Add a GitLab project</h2>
-            <button type="button" class="icon-button" id="clone-dismiss" aria-label="Close dialog" title="Close"><span class="icon icon-close" aria-hidden="true"></span></button>
-          </div>
-          <p>Copy the clone link from GitLab. Dev Studio puts the project in its group’s folder under ~/Projects.</p>
-          <label for="clone-url">GitLab clone link</label>
-          <input id="clone-url" type="text" placeholder="git@gitlab.com:group/project.git" required maxlength="2048">
-          <output id="clone-error" aria-live="polite"></output>
-          <div class="controls dialog-actions"><button type="button" id="clone-close">Cancel</button><button type="submit" class="primary">Add project</button></div>
-        </form>
-      </dialog>
-    </section>
+    <section id="repositories" class="pane" aria-labelledby="repo-title"></section>
     <section id="tools" class="pane" aria-labelledby="tool-title" hidden>
       <header class="page-heading"><div><h1 id="tool-title">Tools</h1><p>Find the tools installed on this Mac and manage available versions.</p></div><button id="detect" type="button">Check for updates</button></header>
       <output id="tool-message" aria-live="polite"></output><div class="software-list" id="tool-list"></div>

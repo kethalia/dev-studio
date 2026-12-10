@@ -31,5 +31,9 @@ contextBridge.exposeInMainWorld('studio', {
     onChange: callback => ipcRenderer.on('software:changed', (_event, state) => callback(state))
   },
   inventory: () => ipcRenderer.invoke('tools:inventory'),
-  onChange: callback => ipcRenderer.on('repositories:changed', (_event, snapshot) => callback(snapshot))
+  onChange: callback => {
+    const listener = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on('repositories:changed', listener);
+    return () => { ipcRenderer.removeListener('repositories:changed', listener); };
+  }
 });

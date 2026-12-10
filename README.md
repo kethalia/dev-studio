@@ -51,9 +51,9 @@ After v1, add repo-scoped terminal sessions and explore Claude Code and Codex in
 
 ## Interface components
 
-The compact navigation, button variants, and searchable version picker take inspiration from the [T3 Code component library](https://github.com/pingdotgg/t3code/tree/main/apps/web/src/components/ui). Dev Studio implements these patterns in its existing desktop UI.
+The compact navigation, button variants, and searchable version picker take inspiration from the [T3 Code component library](https://github.com/pingdotgg/t3code/tree/main/apps/web/src/components/ui). The Projects screen uses [Base UI](https://base-ui.com/) buttons, checkboxes, inputs, and dialogs with React. It calls the same Electron interface for Git operations. Running the desktop app or packaging it builds the renderer bundle automatically.
 
-Icons come from [Lucide](https://lucide.dev/) and their upstream license travels with the assets. Run the following to refresh the selected SVGs from the pinned package.
+Projects uses Lucide’s React icons. The rest of the app uses SVGs from the Lucide package, and their upstream license travels with the assets. Run the following to refresh the selected SVGs from the pinned package.
 
 ```bash
 npm run sync:icons

@@ -9,14 +9,22 @@
     "start": "npm run start --workspace @dev-studio/desktop",
     "test": "node --test test/*.test.cjs",
     "package:mac": "node scripts/package-mac.mjs",
-    "sync:icons": "node scripts/sync-icons.mjs"
+    "sync:icons": "node scripts/sync-icons.mjs",
+    "build:ui": "node scripts/build-projects.mjs",
+    "prestart": "npm run build:ui",
+    "prepackage:mac": "npm run build:ui"
   },
   "productName": "Dev Studio",
   "main": "apps/desktop/main.cjs",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@electron/packager": "^19.0.0",
     "electron": "42.2.0",
-    "lucide-static": "1.89.0"
+    "esbuild": "0.28.2",
+    "lucide-react": "1.89.0",
+    "lucide-static": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

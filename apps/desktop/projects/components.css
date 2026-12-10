@@ -1,0 +1,64 @@
+.project-select-all {
+  grid-column: span 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-select-all span[id] { cursor: pointer; }
+.base-checkbox {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--check-border, #a197b4);
+  border-radius: 4px;
+  background: var(--check-surface, var(--paper));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.base-checkbox[data-checked], .base-checkbox[data-indeterminate] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action, #fff);
+}
+.base-checkbox[data-disabled] { opacity: .46; cursor: default; }
+.base-checkbox-indicator { display: flex; }
+.project-watch.base-checkbox { margin-right: 15px; }
+.search-control > svg {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.project-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--dialog-overlay, #21123260);
+  z-index: 20;
+  transition: opacity 150ms ease;
+}
+.project-dialog {
+  position: fixed;
+  width: min(480px, 90vw);
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  padding: 21px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  z-index: 21;
+  box-shadow: 0 18px 60px #19152350;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+.project-dialog-backdrop[data-starting-style], .project-dialog-backdrop[data-ending-style],
+.project-dialog[data-starting-style], .project-dialog[data-ending-style] { opacity: 0; }
+.project-dialog[data-starting-style], .project-dialog[data-ending-style] {
+  transform: translate(-50%, calc(-50% + 6px));
+}
+.project-dialog h2 { font-size: 19px; }
+.project-dialog .project-field { display: block; margin: 14px 0 5px; font-size: 13px; font-weight: 650; }
+.project-dialog input { width: 100%; }
+.project-dialog output { margin-top: 8px; }
+.project-dialog svg, .with-icon > svg { flex: none; }

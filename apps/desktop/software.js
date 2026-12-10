@@ -2,7 +2,7 @@
   const ui = byId;
   const api = window.studio;
   let softwareState;
-  let projectState = data;
+  let projectState = window.projectSnapshot ?? { repos: [] };
   let releaseState;
   let busy = false;
   let firstRead;
@@ -56,8 +56,7 @@
       repo.behind + (repo.behind === 1 ? ' change to review.' : ' changes to review.'),
     'View project', () => {
       document.querySelector('[data-page="repositories"]').click();
-      ui('search').value = repo.name;
-      ui('search').dispatchEvent(new Event('input'));
+      document.dispatchEvent(new CustomEvent('projects:filter', { detail: repo.name }));
     }));
     ui('repo-updates').replaceChildren(...projectRows);
     if (!projects.length) ui('repo-updates').append(element('p', 'No new project changes found.'));

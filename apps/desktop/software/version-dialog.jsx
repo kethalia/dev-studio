@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@base-ui/react/button';
+import { Combobox } from '@base-ui/react/combobox';
+import { Dialog } from '@base-ui/react/dialog';
+import { Check, ChevronsUpDown, Search } from 'lucide-react';
+import { cleanError, DialogFrame } from '../ui.jsx';
+
+function actionLabel(installed, existing, selected) {
+  if (!existing) return 'Install';
+  if (!selected) return 'Change version';
+  if (selected === installed) return 'Installed';
+  if (selected === 'latest') return 'Upgrade';
+  if (!installed) return 'Change version';
+  return selected.localeCompare(installed, 'en', { numeric: true }) < 0 ? 'Downgrade' : 'Upgrade';
+}
+
+export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
+  const [open, setOpen] = useState(true);
+  const [values, setValues] = useState([]);
+  const [picked, setPicked] = useState(null);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(false);
+  const inputRef = useRef(null);
+  const isBrew = item.manager === 'formula' || item.manager === 'brew-alternative';
+  const installed = item.version?.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
+  const note = item.manager === 'desktop-app' ? 'Quit the app before changing versions. Dev Studio keeps a backup of the current app.' :
+    isBrew ? 'Older releases can take longer to install and may not build on this Mac.' :
+    item.manager === 'corepack' ? 'Changes the default Yarn version. Projects can still choose their own version.' :
+    'Dev Studio uses the tool’s existing installer to change versions.';
+
+  useEffect(() => {
+    let active = true;
+    api.versions(item.id, item.manager).catch(() => []).then(releases => {
+      if (!active) return;
+      const options = [...new Set(isBrew ? ['latest', ...releases] : releases)].map(version => ({
+        version, label: version === 'latest' ? 'Latest available from Homebrew' : version
+      }));
+      setValues(options);
+      const current = options.find(option => option.version === installed) ?? null;
+      setPicked(current);
+      setQuery(current?.label ?? '');
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [api, installed, isBrew, item.id, item.manager]);
+
+  const selected = picked?.label === query ? picked.version : null;
+  const canChange = Boolean(!busy && !loading && selected && selected !== installed);
+
+  async function change() {
+    if (!canChange || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      onChanged(await api.change(item.id, selected));
+      setOpen(false);
+    } catch (failure) {
+      setError(cleanError(failure));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Dialog.Root open={open} onOpenChange={(next, details) => {
+    if (pending.current) details.cancel();
+    else setOpen(next);
+  }} onOpenChangeComplete={visible => { if (!visible) onClose(); }}>
+    <DialogFrame id="version-dialog" title={item.name + ' versions'} busy={busy} initialFocus={inputRef} finalFocus={returnFocus}
+      description={item.version ? 'Installed: ' + item.version : 'No installed version found.'}>
+      <Combobox.Root items={values} itemToStringValue={item => item.version} value={picked} inputValue={query} autoHighlight
+        onInputValueChange={setQuery} onValueChange={value => { setPicked(value); setQuery(value?.label ?? ''); }}>
+        <label className="field-label" htmlFor="version-search">Choose a version</label>
+        <Combobox.InputGroup className="version-combobox">
+          <Search size={16} aria-hidden="true" />
+          <Combobox.Input id="version-search" ref={inputRef} readOnly={busy || loading || !values.length}
+            placeholder={loading ? 'Loading versions…' : 'Search versions'} />
+          <Combobox.Trigger className="icon-button" disabled={busy || loading || !values.length}
+            aria-label="Show available versions" title="Show available versions">
+            <ChevronsUpDown size={16} aria-hidden="true" />
+          </Combobox.Trigger>
+        </Combobox.InputGroup>
+        <Combobox.Portal>
+          <Combobox.Positioner className="combobox-positioner" sideOffset={5} align="start">
+            <Combobox.Popup className="combobox-popup">
+              <Combobox.Empty className="combobox-empty">No versions match your search.</Combobox.Empty>
+              <Combobox.List className="combobox-list">
+                {option => <Combobox.Item key={option.version} value={option} className="combobox-item">
+                  <Combobox.ItemIndicator className="combobox-indicator"><Check size={14} aria-hidden="true" /></Combobox.ItemIndicator>
+                  <span>{option.label}</span>{option.version === installed && <small>Installed</small>}
+                </Combobox.Item>}
+              </Combobox.List>
+            </Combobox.Popup>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      </Combobox.Root>
+      <output className="version-message" aria-live="polite">
+        {error || (busy ? 'Changing ' + item.name + '…' : loading ? 'Loading available versions…' : !values.length ?
+          'No versions could be loaded. Check your internet connection and try again.' : note)}
+      </output>
+      <div className="controls dialog-actions">
+        <Dialog.Close id="version-close" disabled={busy}>Close</Dialog.Close>
+        <Button type="button" className="primary" id="version-confirm" disabled={!canChange} onClick={() => void change()}>
+          {actionLabel(installed, item.installed, selected)}
+        </Button>
+      </div>
+    </DialogFrame>
+  </Dialog.Root>;
+}

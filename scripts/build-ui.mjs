@@ -6,8 +6,8 @@ import { bundleNotices } from './bundle-notices.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const result = await build({
   absWorkingDir: root,
-  entryPoints: ['apps/desktop/projects/entry.jsx'],
-  outfile: 'apps/desktop/generated/projects.js',
+  entryPoints: ['apps/desktop/entry.jsx'],
+  outfile: 'apps/desktop/generated/desktop.js',
   bundle: true,
   metafile: true,
   minify: true,
@@ -16,5 +16,5 @@ const result = await build({
   define: { 'process.env.NODE_ENV': '"production"' },
   target: 'chrome146'
 });
-await writeFile(new URL('../apps/desktop/generated/projects-licenses.txt', import.meta.url),
+await writeFile(new URL('../apps/desktop/generated/desktop-licenses.txt', import.meta.url),
   await bundleNotices(result.metafile, root));

@@ -10,13 +10,13 @@
     "test": "node --test test/*.test.cjs",
     "package:mac": "node scripts/package-mac.mjs",
     "sync:icons": "node scripts/sync-icons.mjs",
-    "build:ui": "node scripts/build-projects.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
     "prestart": "npm run build:ui",
     "prepackage:mac": "npm run build:ui"
   },
   "productName": "Dev Studio",
   "main": "apps/desktop/main.cjs",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "devDependencies": {
     "@base-ui/react": "1.9.0",
     "@electron/packager": "^19.0.0",

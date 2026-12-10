@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+function listen(channel, callback) {
+  const listener = (_event, data) => callback(data);
+  ipcRenderer.on(channel, listener);
+  return () => { ipcRenderer.removeListener(channel, listener); };
+}
+
 contextBridge.exposeInMainWorld('studio', {
   scan: () => ipcRenderer.invoke('repositories:scan'),
   clone: url => ipcRenderer.invoke('repositories:clone', url),
@@ -19,7 +25,7 @@ contextBridge.exposeInMainWorld('studio', {
     configure: feed => ipcRenderer.invoke('updates:configure', feed),
     check: () => ipcRenderer.invoke('updates:check'),
     download: () => ipcRenderer.invoke('updates:download'),
-    onChange: callback => ipcRenderer.on('updates:changed', (_event, state) => callback(state))
+    onChange: callback => listen('updates:changed', callback)
   },
   software: {
     read: () => ipcRenderer.invoke('software:read'),
@@ -28,16 +34,12 @@ contextBridge.exposeInMainWorld('studio', {
     versions: (id, type) => ipcRenderer.invoke('software:versions', id, type),
     change: (id, version) => ipcRenderer.invoke('software:change', id, version),
     open: url => ipcRenderer.invoke('software:open', url),
-    onChange: callback => ipcRenderer.on('software:changed', (_event, state) => callback(state))
+    onChange: callback => listen('software:changed', callback)
   },
   appearance: {
     read: () => ipcRenderer.invoke('appearance:read'),
     write: patch => ipcRenderer.invoke('appearance:write', patch)
   },
   inventory: () => ipcRenderer.invoke('tools:inventory'),
-  onChange: callback => {
-    const listener = (_event, snapshot) => callback(snapshot);
-    ipcRenderer.on('repositories:changed', listener);
-    return () => { ipcRenderer.removeListener('repositories:changed', listener); };
-  }
+  onChange: callback => listen('repositories:changed', callback)
 });

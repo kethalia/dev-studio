@@ -1,5 +1,5 @@
 // Oh My Zsh repository tree 8e3f188f0163b652e8c899bc47aae5ba66cfce45 and official Themes and Plugins wiki pages.
-const shellCatalog = {
+export const shellCatalog = {
   themes: [
     {"id": "3den", "title": "3den", "description": "", "preview": null, "url": "https://github.com/ohmyzsh/ohmyzsh/blob/master/themes/3den.zsh-theme"},
     {"id": "Soliah", "title": "Soliah", "description": "", "preview": "https://user-images.githubusercontent.com/49100982/108255747-b65f3980-716d-11eb-8e12-1ce6cf4d009f.jpg", "url": "https://github.com/ohmyzsh/ohmyzsh/wiki/Themes#soliah"},

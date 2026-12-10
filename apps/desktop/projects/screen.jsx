@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
-import { Checkbox } from '@base-ui/react/checkbox';
 import { Dialog } from '@base-ui/react/dialog';
 import { Input } from '@base-ui/react/input';
-import { ArrowDownToLine, Check, Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDownToLine, Plus, RefreshCw, Search } from 'lucide-react';
+import { Action, cleanError, DialogFrame, TickBox } from '../ui.jsx';
 
 const resultLabels = {
   Fetched: 'Checked online',
@@ -30,21 +30,6 @@ function status(repo) {
 
 function needsAttention(repo) {
   return repo.behind || repo.ahead || repo.dirty || repo.inProgress || repo.checkFailed || !repo.trackingAvailable;
-}
-
-function Action({ icon: Icon, children, className = '', ...props }) {
-  return <Button className={'with-icon ' + className} type="button" {...props}>
-    <Icon size={16} aria-hidden="true" />
-    {children}
-  </Button>;
-}
-
-function TickBox({ className = '', indeterminate = false, ...props }) {
-  return <Checkbox.Root className={'base-checkbox ' + className} indeterminate={indeterminate} {...props}>
-    <Checkbox.Indicator className="base-checkbox-indicator">
-      {indeterminate ? <Minus size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
-    </Checkbox.Indicator>
-  </Checkbox.Root>;
 }
 
 function AddProject({ busy, clone }) {
@@ -80,28 +65,19 @@ function AddProject({ busy, clone }) {
     <Dialog.Trigger id="clone-open" disabled={busy} className="primary with-icon">
       <Plus size={16} aria-hidden="true" /> Add a project
     </Dialog.Trigger>
-    <Dialog.Portal>
-      <Dialog.Backdrop className="project-dialog-backdrop" />
-      <Dialog.Popup className="project-dialog" data-projects-modal initialFocus={inputRef}>
-        <form onSubmit={submit}>
-          <div className="dialog-heading">
-            <Dialog.Title id="clone-title">Add a GitLab project</Dialog.Title>
-            <Dialog.Close id="clone-dismiss" className="icon-button" disabled={busy} aria-label="Close dialog" title="Close">
-              <X size={16} aria-hidden="true" />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description>Copy the clone link from GitLab. Dev Studio puts the project in its group’s folder under ~/Projects.</Dialog.Description>
-          <label className="project-field" htmlFor="clone-url">GitLab clone link</label>
-          <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
-            placeholder="git@gitlab.com:group/project.git" required maxLength={2048} readOnly={busy} />
-          <output id="clone-error" aria-live="polite">{message}</output>
-          <div className="controls dialog-actions">
-            <Dialog.Close id="clone-close" disabled={busy}>Cancel</Dialog.Close>
-            <Button type="submit" className="primary" disabled={busy}>Add project</Button>
-          </div>
-        </form>
-      </Dialog.Popup>
-    </Dialog.Portal>
+    <DialogFrame id="clone-dialog" title="Add a GitLab project" busy={busy} initialFocus={inputRef}
+      description="Copy the clone link from GitLab. Dev Studio puts the project in its group’s folder under ~/Projects.">
+      <form onSubmit={submit}>
+        <label className="project-field" htmlFor="clone-url">GitLab clone link</label>
+        <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
+          placeholder="git@gitlab.com:group/project.git" required maxLength={2048} readOnly={busy} />
+        <output id="clone-error" aria-live="polite">{message}</output>
+        <div className="controls dialog-actions">
+          <Dialog.Close id="clone-close" disabled={busy}>Cancel</Dialog.Close>
+          <Button type="submit" className="primary" disabled={busy}>Add project</Button>
+        </div>
+      </form>
+    </DialogFrame>
   </Dialog.Root>;
 }
 
@@ -126,11 +102,7 @@ function ProjectRow({ repo, selected, busy, onSelect, onWatch }) {
   </div>;
 }
 
-function cleanError(error) {
-  return error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-}
-
-export function ProjectsScreen({ api, onSnapshot, sample = null }) {
+export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
   const [snapshot, setSnapshot] = useState(sample);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(new Set());
@@ -162,17 +134,17 @@ export function ProjectsScreen({ api, onSnapshot, sample = null }) {
         if (active) { pending.current = false; setBusy(false); }
       });
     }
-    function filter(event) {
-      setQuery(event.detail);
-      search.current?.focus();
-    }
-    document.addEventListener('projects:filter', filter);
     return () => {
       active = false;
       if (typeof unsubscribe === 'function') unsubscribe();
-      document.removeEventListener('projects:filter', filter);
     };
   }, [api, onSnapshot, sample]);
+
+  useEffect(() => {
+    if (!filter) return;
+    setQuery(filter.name);
+    search.current?.focus();
+  }, [filter]);
 
   async function run(action, progress = '', reportError = true) {
     if (pending.current) {

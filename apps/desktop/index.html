@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https://user-images.githubusercontent.com https://cloud.githubusercontent.com">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dev Studio</title>
   <link rel="stylesheet" href="style.css">
@@ -91,9 +91,14 @@
       <div id="shell-controls" hidden>
         <div id="shell-managed">
           <div class="section-title"><div><h2>Choose a theme</h2><p id="theme-current"></p></div><button type="button" class="link-button" id="theme-guide">Browse Oh My Zsh themes</button></div>
+          <input id="theme-search" type="search" class="catalog-search" placeholder="Find a theme" aria-label="Find a theme">
           <div class="theme-grid" id="theme-list" role="group" aria-label="Terminal themes"></div>
+          <button type="button" class="catalog-more" id="theme-more" hidden>Show more themes</button>
           <div class="section-title"><div><h2>Terminal shortcuts</h2><p>Turn on the extras you want to use in Terminal.</p></div></div>
-          <details class="plugin-picker" id="shell-plugin-picker"><summary id="plugin-summary">Choose plugins</summary><div id="plugin-list"></div></details>
+          <details class="plugin-picker" id="shell-plugin-picker"><summary id="plugin-summary">Choose plugins</summary>
+            <div class="plugin-catalog"><input id="plugin-search" type="search" class="catalog-search" placeholder="Find a plugin" aria-label="Find a plugin">
+              <div id="plugin-list"></div><button type="button" class="catalog-more" id="plugin-more" hidden>Show more plugins</button>
+            </div></details>
         </div>
         <p id="shell-custom" class="callout" hidden>This setup uses custom values or has no Oh My Zsh theme or plugin list. You can edit those settings in the file below.</p>
         <details class="advanced" id="shell-advanced">
@@ -132,7 +137,6 @@
         <select id="version-choice"></select>
         <output id="version-message" aria-live="polite"></output>
         <div class="controls dialog-actions">
-          <button type="button" class="link-button" id="version-source">Open publisher’s releases</button>
           <button type="button" id="version-close">Close</button><button type="submit" class="primary" id="version-confirm">Use this version</button>
         </div>
       </form>

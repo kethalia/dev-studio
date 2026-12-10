@@ -52,11 +52,10 @@ function registerSoftware(publish) {
   ipcMain.handle('software:read', async () => snapshot.items.length ? snapshot : { ...snapshot, items: await software.inspect() });
   ipcMain.handle('software:check', () => check(true));
   ipcMain.handle('software:node', () => software.nodeCatalog());
-  ipcMain.handle('software:downloads', (_event, id) => software.downloads(id));
-  ipcMain.handle('software:versions', (_event, id) => software.versions(id));
+  ipcMain.handle('software:versions', (_event, id, type) => software.choices(id, type));
   ipcMain.handle('software:change', async (_event, id, version) => {
-    await mutate(() => software.change(id, version));
-    return check();
+    const changed = await mutate(() => software.change(id, version));
+    return { ...await check(), change: changed };
   });
   ipcMain.handle('software:open', (_event, url) => shell.openExternal(httpsUrl(url)));
 

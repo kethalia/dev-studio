@@ -1,15 +1,19 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const { compareVersions, nodeVersions, versionParts } = require('../core/versions.cjs');
 const { inventory } = require('./tools.cjs');
 const nvm = require('./nvm.cjs');
 const { login } = require('./zsh.cjs');
 const { git } = require('./git.cjs');
+const { managedName, switchFormula } = require('./homebrew-versions.cjs');
+const desktopApps = require('./desktop-apps.cjs');
+const standalone = require('./standalone-tools.cjs');
 
 const catalog = [
   { id: 'git', name: 'Git', about: 'Keeps a history of changes to your projects.', brew: 'git', url: 'https://git-scm.com/install/mac', tags: 'git/git' },
   { id: 'nvm', name: 'nvm', about: 'Installs and switches between versions of Node.js.', brew: 'nvm', url: 'https://github.com/nvm-sh/nvm/releases', github: 'nvm-sh/nvm' },
-  { id: 'node', name: 'Node.js', about: 'Runs JavaScript outside the browser.', url: 'https://nodejs.org/en/download/releases' },
+  { id: 'node', name: 'Node.js', about: 'Runs JavaScript outside the browser.', brew: /^node(?:@\d+)?$/, url: 'https://nodejs.org/en/download/releases' },
   { id: 'npm', name: 'npm', about: 'Installs libraries for JavaScript projects.', npm: 'npm', url: 'https://www.npmjs.com/package/npm?activeTab=versions' },
   { id: 'yarn', name: 'Yarn', about: 'Installs libraries for JavaScript projects.', brew: 'yarn', npm: 'yarn', url: 'https://yarnpkg.com/getting-started/install' },
   { id: 'bun', name: 'Bun', about: 'Runs JavaScript and installs project libraries.', brew: 'bun', npm: 'bun', url: 'https://github.com/oven-sh/bun/releases', github: 'oven-sh/bun' },
@@ -117,31 +121,41 @@ async function nvmCheckout() {
 
 async function installer(item, tool, brew, root) {
   const location = tool?.location;
-  if (!tool?.installed || !location) return null;
-  if (item.id === 'node') return { type: 'node' };
-  if (item.id === 'nvm') {
+  if (item.id === 'nvm' && tool?.installed) {
     const directory = await nvmCheckout().catch(() => null);
     if (directory) return { type: 'nvm-git', directory };
   }
-  const realLocation = await fs.realpath(location).catch(() => '');
+  const realLocation = location ? await fs.realpath(location).catch(() => '') : '';
+  if (item.id === 'nvm' && realLocation === path.join(os.homedir(), '.nvm', 'nvm.sh') &&
+      !(await fs.lstat(path.join(os.homedir(), '.nvm', '.git')).catch(() => null))) {
+    return { type: 'nvm-files', directory: path.dirname(realLocation) };
+  }
+  if (item.id === 'bun' && realLocation === path.join(os.homedir(), '.bun', 'bin', 'bun')) {
+    return { type: 'bun-files', directory: path.dirname(realLocation) };
+  }
+  if (item.id === 'node' && /\/versions\/node\/v\d+\.\d+\.\d+\/bin\/node$/.test(realLocation)) return { type: 'node' };
+  if (item.id === 'yarn' && /\/corepack\//.test(realLocation) &&
+      (await login('command -v corepack || true').catch(() => '')).trim()) return { type: 'corepack' };
   if (item.npm && root && realLocation.startsWith(path.join(root, item.npm) + path.sep)) {
     return { type: 'npm', name: item.npm, location: realLocation };
   }
-  if (!brew.prefix) return null;
+  if (!brew.prefix) return item.cask ? { type: 'desktop-app' } : null;
   const cellar = path.join(brew.prefix, 'Cellar') + path.sep;
   if (item.brew && realLocation.startsWith(cellar)) {
     const formula = realLocation.slice(cellar.length).split(path.sep)[0];
-    if (typeof item.brew === 'string' ? item.brew === formula : item.brew.test(formula)) {
+    if (managedName(item.brew, formula)) {
       if (brew.formulas.some(line => line.split(' ')[0] === formula)) return { type: 'formula', name: formula };
     }
   }
   if (item.cask) {
     const cask = brew.casks.find(line => line.split(' ')[0] === item.cask);
     const receiptVersion = cask?.split(/\s+/)[1]?.split(',')[0];
-    const standardInstall = path.dirname(location) === '/Applications';
-    if (standardInstall && versionParts(receiptVersion) && versionParts(tool.version) &&
-        compareVersions(receiptVersion, tool.version) === 0) return { type: 'cask', name: item.cask };
+    const standardInstall = location && path.dirname(location) === '/Applications';
+    const receiptMatches = standardInstall && versionParts(receiptVersion) && versionParts(tool?.version) &&
+      compareVersions(receiptVersion, tool.version) === 0;
+    return { type: 'desktop-app', cask: receiptMatches ? item.cask : null };
   }
+  if (item.brew) return { type: 'brew-alternative' };
   return null;
 }
 
@@ -160,17 +174,16 @@ async function inspect({ check = false, refresh = false } = {}) {
   return Promise.all(catalog.map(async item => {
     const tool = detected.find(entry => entry.name === item.name);
     const manager = await installer(item, tool, brew, root);
-    const installedVersion = item.id === 'node' && node.defaultVersion?.startsWith('v') ? node.defaultVersion : tool?.version;
+    const installedVersion = manager?.type === 'node' && node.defaultVersion?.startsWith('v') ? node.defaultVersion : tool?.version;
     let latest = null;
     let updateState = check && tool?.installed ? 'unknown' : 'unchecked';
     if (check && tool?.installed) {
-      if (manager?.type === 'formula' || manager?.type === 'cask') {
-        const entries = manager.type === 'cask' ? outdated?.casks : outdated?.formulae;
-        latest = entries?.find(entry => entry.name === manager.name)?.current_version ?? null;
+      if (manager?.type === 'formula' || manager?.cask) {
+        const entries = manager.cask ? outdated?.casks : outdated?.formulae;
+        latest = entries?.find(entry => entry.name === (manager.cask ?? manager.name))?.current_version ?? null;
         if (entries) updateState = latest ? 'available' : 'current';
       }
-      if (!manager || manager.type === 'npm' || manager.type === 'nvm-git' || manager.type === 'node' ||
-          (manager.type === 'cask' && !latest)) {
+      if (manager?.type !== 'formula' || !latest) {
         try {
           latest = await upstream(item, installedVersion, refresh) ?? null;
           if (versionParts(latest) && versionParts(installedVersion)) {
@@ -204,7 +217,9 @@ async function downloads(id, refresh = false) {
   const item = catalog.find(entry => entry.id === id);
   const get = (url, format = 'json') => cached(url, format, refresh);
   let rows = [];
-  if (id === 'iterm') {
+  if (id === 'node') {
+    rows = (await nodeCatalog(refresh)).map(entry => ({ version: entry.version.slice(1) }));
+  } else if (id === 'iterm') {
     const html = await get('https://iterm2.com/downloads.html', 'text');
     rows = [...html.matchAll(/https:\/\/iterm2\.com\/downloads\/stable\/iTerm2-(\d+_\d+_\d+)\.zip/g)]
       .map(match => ({ version: match[1].replaceAll('_', '.'), url: match[0] }));
@@ -240,39 +255,70 @@ async function downloads(id, refresh = false) {
   return unique.sort((a, b) => compareVersions(b.version, a.version)).slice(0, 150);
 }
 
+async function choices(id, type) {
+  if (type === 'npm' || type === 'nvm-git' || type === 'nvm-files') return versions(id);
+  if (type === 'corepack') {
+    const berry = await cached('https://registry.npmjs.org/@yarnpkg%2Fcli-dist', 'json');
+    const modern = Object.keys(berry.versions ?? {}).filter(version => exactVersion.test(version));
+    return [...new Set([...modern, ...await versions('yarn')])].sort((a, b) => compareVersions(b, a));
+  }
+  return (await downloads(id)).map(entry => entry.version);
+}
+
 async function change(id, version) {
   const item = catalog.find(entry => entry.id === id);
-  if (!item || id === 'node') throw new Error('Choose a tool or app with supported version controls.');
+  if (!item) throw new Error('Choose a listed tool or app.');
   const [detected, brew, root] = await Promise.all([
     inventory(), brewState().catch(() => ({ formulas: [], casks: [] })), npmRoot().catch(() => '')
   ]);
-  const manager = await installer(item, detected.find(entry => entry.name === item.name), brew, root);
-  if (!manager) throw new Error('Use the current installer or the publisher’s release page.');
+  const tool = detected.find(entry => entry.name === item.name);
+  const manager = await installer(item, tool, brew, root);
+  if (!manager || manager.type === 'node') throw new Error('This installation has no supported version manager.');
   try {
-    if (manager.type === 'npm' || manager.type === 'nvm-git') {
-      if (typeof version !== 'string' || !exactVersion.test(version) || !(await versions(id)).includes(version)) {
-        throw new Error('Choose a published version.');
-      }
-      if (manager.type === 'npm') {
-        await login('npm install --global "$1"', [manager.name + '@' + version], 600_000);
-      } else {
-        const directory = manager.directory;
-        if (await git(directory, 'status', '--porcelain', '--untracked-files=no')) {
-          throw new Error('Save changes in your nvm installation before switching versions.');
-        }
-        await git(directory, 'fetch', '--no-tags', 'https://github.com/nvm-sh/nvm.git', 'refs/tags/v' + version);
-        const commit = await git(directory, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}');
-        await git(directory, 'switch', '--detach', commit);
-      }
-    } else {
-      if (version !== 'latest') throw new Error('Homebrew upgrades this installation to its current release.');
-      const flag = manager.type === 'cask' ? '--cask' : '--formula';
-      await login('HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade "$1" "$2"', [flag, manager.name], 600_000);
+    if (manager.type === 'desktop-app') {
+      const release = (await downloads(id)).find(entry => entry.version === version);
+      if (!release?.url) throw new Error('Choose a published app version.');
+      return await desktopApps.install(id, version, release.url, tool?.location);
     }
+
+    const viaBrew = manager.type === 'formula' || manager.type === 'brew-alternative';
+    const automatic = version === 'latest' && viaBrew;
+    if (!automatic && (typeof version !== 'string' || !(await choices(id, manager.type)).includes(version))) {
+      throw new Error('Choose a published version.');
+    }
+    async function verify(wanted = version) {
+      const active = (await inventory()).find(entry => entry.name === item.name);
+      if (!versionParts(active?.version) || compareVersions(active.version, wanted) !== 0) {
+        throw new Error('The requested version did not become active in a new terminal. Another installation may be first in your PATH.');
+      }
+    }
+    if (viaBrew) {
+      const base = typeof item.brew === 'string' ? item.brew : id;
+      await switchFormula({ base, current: manager.name, version, activeVersion: tool?.version, prefix: brew.prefix, verify });
+    } else if (manager.type === 'nvm-files') {
+      return await standalone.installNvm(manager.directory, version, verify);
+    } else if (manager.type === 'bun-files') {
+      const release = await cached('https://api.github.com/repos/oven-sh/bun/releases/tags/bun-v' + version, 'json');
+      const asset = release.assets?.find(entry => entry.name === 'bun-darwin-aarch64.zip');
+      return await standalone.installBun(manager.directory, version, asset, verify);
+    } else if (manager.type === 'npm') {
+      await login('npm install --global "$1"', [manager.name + '@' + version], 600_000);
+    } else if (manager.type === 'corepack') {
+      await login('corepack install --global "$1"', ['yarn@' + version], 600_000);
+    } else {
+      const directory = manager.directory;
+      if (await git(directory, 'status', '--porcelain', '--untracked-files=no')) {
+        throw new Error('Save changes in your nvm installation before switching versions.');
+      }
+      await git(directory, 'fetch', '--no-tags', 'https://github.com/nvm-sh/nvm.git', 'refs/tags/v' + version);
+      const commit = await git(directory, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}');
+      await git(directory, 'switch', '--detach', commit);
+    }
+    return {};
   } catch (error) {
     const detail = error.stderr?.trim().slice(-420);
     throw new Error(detail || error.message?.split('\n')[0] || 'The installer could not make the change.');
   }
 }
 
-module.exports = { change, downloads, inspect, nodeCatalog, versions };
+module.exports = { change, choices, downloads, inspect, nodeCatalog };

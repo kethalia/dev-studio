@@ -19,7 +19,18 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 
 ## Changing versions
 
-Dev Studio can install specific Node releases through nvm. It can also change versions for npm-managed tools and a clean nvm checkout from the official Git repository. It can upgrade recognized Homebrew formulas and casks. Older Homebrew releases, bundled tools, and installations from another installer use the publisher’s release or download page. Dev Studio leaves the final installation to that installer. Update checks cover the tools listed in Dev Studio.
+Open **Manage version** in Tools or Apps and select a published release. Dev Studio selects the installer from the detected setup:
+
+- Node.js uses nvm when installed through nvm. npm-managed tools use npm. Corepack-managed Yarn changes its default release and still respects versions pinned by individual projects.
+- Homebrew tools can upgrade directly or install an exact historical formula into a local versions tap. Dev Studio keeps the previous keg and checks which version a new terminal actually runs. Older formulas can require compilation, depend on Homebrew history, or be unavailable on current macOS.
+- Standard standalone nvm and Bun installations are changed in place. Bun requires an Apple-silicon release archive with a publisher checksum.
+- VS Code and iTerm2 use the publishers’ macOS archives. The app checks the selected version, Apple-silicon support, and publisher signature before installation. Quit the target app before making the change. Dev Studio saves the previous bundle beside the install in a hidden backup folder. Homebrew’s cask receipt and each app’s automatic update preferences keep their existing settings.
+
+System binaries remain managed by macOS. A Homebrew alternative can take effect in your terminal if its path has priority. Custom installers and unwritable app directories can require manual changes.
+
+## Oh My Zsh catalog
+
+Terminal setup uses the bundled theme and plugin catalog from the [official Oh My Zsh repository](https://github.com/ohmyzsh/ohmyzsh/tree/8e3f188f0163b652e8c899bc47aae5ba66cfce45) and the official [themes](https://github.com/ohmyzsh/ohmyzsh/wiki/Themes) and [plugins](https://github.com/ohmyzsh/ohmyzsh/wiki/Plugins) wiki pages. Theme screenshots load from the official gallery when available. Your font, color scheme, and terminal settings can change how a prompt appears.
 
 ## Release feed
 

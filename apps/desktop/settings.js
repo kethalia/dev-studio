@@ -9,6 +9,8 @@
   let shellState;
   let shellBusy = false;
   let previewSettings = {};
+  let themeLimit = 12;
+  let pluginLimit = 16;
   const fieldIds = {
     theme: 'shell-theme', plugins: 'shell-plugins',
     historySize: 'shell-history-size', saveHistory: 'shell-save-history'
@@ -153,22 +155,42 @@
     themes.replaceChildren();
     if (previewSettings.theme === null) {
       ui('theme-current').textContent = 'No editable Oh My Zsh theme found.';
+      ui('theme-search').hidden = ui('theme-more').hidden = true;
       return;
     }
     const selected = shellCatalog.themes.find(theme => theme.id === previewSettings.theme);
     ui('theme-current').textContent = 'Selected: ' + (selected?.title ?? (previewSettings.theme || 'None'));
-    for (const theme of shellCatalog.themes) {
+    ui('theme-search').hidden = false;
+    const search = ui('theme-search').value.trim().toLowerCase();
+    const matches = shellCatalog.themes.filter(theme =>
+      (theme.title + ' ' + theme.description).toLowerCase().includes(search));
+    const ordered = selected && matches.includes(selected) ? [selected, ...matches.filter(theme => theme !== selected)] : matches;
+    ui('theme-more').hidden = ordered.length <= themeLimit;
+    for (const theme of ordered.slice(0, themeLimit)) {
       const chosen = previewSettings.theme === theme.id;
       const tile = element('article', '', 'theme' + (chosen ? ' chosen' : ''));
       const choice = actionButton('', () => void preview({ theme: theme.id }), 'theme-choice');
       choice.dataset.theme = theme.id;
       choice.disabled = shellBusy;
       choice.setAttribute('aria-pressed', String(chosen));
-      choice.append(element('span', theme.sample, 'terminal-preview ' + theme.style),
-        element('strong', theme.title), element('small', theme.description));
-      tile.append(choice, docsButton('Theme details', 'https://github.com/ohmyzsh/ohmyzsh/wiki/Themes#' + theme.id));
+      const frame = element('span', '', 'terminal-preview');
+      if (theme.preview) {
+        const image = document.createElement('img');
+        image.loading = 'lazy';
+        image.alt = 'Official ' + theme.title + ' preview';
+        image.src = theme.preview;
+        image.referrerPolicy = 'no-referrer';
+        image.onerror = () => { frame.textContent = 'Preview couldn’t load'; };
+        frame.append(image);
+      } else {
+        frame.textContent = 'No official screenshot';
+      }
+      choice.append(frame, element('strong', theme.title));
+      if (theme.description) choice.append(element('small', theme.description));
+      tile.append(choice, docsButton('Theme details', theme.url));
       themes.append(tile);
     }
+    if (!matches.length) themes.append(element('p', 'No themes match your search.', 'empty'));
     if (focused && !shellBusy) [...themes.querySelectorAll('button')].find(item => item.dataset.theme === focused)?.focus();
   }
 
@@ -180,7 +202,12 @@
     if (previewSettings.plugins === null) return;
     const enabled = new Set(previewSettings.plugins.split(/\s+/).filter(Boolean));
     ui('plugin-summary').textContent = 'Choose plugins' + (enabled.size ? ' (' + enabled.size + ' on)' : '');
-    for (const plugin of shellCatalog.plugins) {
+    const search = ui('plugin-search').value.trim().toLowerCase();
+    const matches = shellCatalog.plugins.filter(plugin =>
+      (plugin.title + ' ' + plugin.description).toLowerCase().includes(search));
+    matches.sort((a, b) => Number(enabled.has(b.id)) - Number(enabled.has(a.id)));
+    ui('plugin-more').hidden = matches.length <= pluginLimit;
+    for (const plugin of matches.slice(0, pluginLimit)) {
       const option = element('div', '', 'plugin-option');
       const label = element('label');
       const input = document.createElement('input');
@@ -197,9 +224,10 @@
       const copy = element('span', plugin.title);
       copy.append(element('small', plugin.description));
       label.append(input, copy);
-      option.append(label, docsButton('Plugin details', 'https://github.com/ohmyzsh/ohmyzsh/tree/master/plugins/' + plugin.id));
+      option.append(label, docsButton('Plugin details', plugin.url));
       picker.append(option);
     }
+    if (!matches.length) picker.append(element('p', 'No plugins match your search.', 'empty'));
     const custom = [...enabled].filter(name => !shellCatalog.plugins.some(plugin => plugin.id === name));
     if (custom.length) picker.append(element('p', 'Also on: ' + custom.join(', '), 'empty'));
     if (focused && !shellBusy) [...picker.querySelectorAll('input')].find(item => item.dataset.plugin === focused)?.focus();
@@ -300,6 +328,10 @@
     ui('shell-message').textContent = '';
   };
   ui('shell-proposed').oninput = syncSave;
+  ui('theme-search').oninput = () => { themeLimit = 12; fillThemeGrid(); };
+  ui('theme-more').onclick = () => { themeLimit += 12; fillThemeGrid(); };
+  ui('plugin-search').oninput = () => { pluginLimit = 16; fillPluginPicker(); };
+  ui('plugin-more').onclick = () => { pluginLimit += 16; fillPluginPicker(); };
   ui('shell-settings').onsubmit = event => {
     event.preventDefault();
     const changes = {};

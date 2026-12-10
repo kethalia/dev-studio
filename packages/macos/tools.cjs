@@ -52,7 +52,7 @@ async function inventory() {
     const found = await Promise.all(standardPaths.map(location =>
       fs.stat(location).then(stat => stat.isDirectory() ? location : null, () => null)));
     const location = found.find(Boolean) || await exec('/usr/bin/mdfind', ['kMDItemCFBundleIdentifier == "' + bundle + '"'],
-      { timeout: 4_000 }).then(({ stdout }) => stdout.split('\n').find(value => value.endsWith('.app')), () => null);
+      { timeout: 4_000 }).then(({ stdout }) => stdout.split('\n').find(value => value.endsWith('.app') && !value.includes('/.dev-studio-')), () => null);
     const version = location && await exec('/usr/libexec/PlistBuddy',
       ['-c', 'Print :CFBundleShortVersionString', path.join(location, 'Contents', 'Info.plist')],
       { timeout: 4_000 }).then(({ stdout }) => stdout.trim(), () => null);

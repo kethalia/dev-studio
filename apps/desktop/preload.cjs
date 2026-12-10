@@ -25,8 +25,7 @@ contextBridge.exposeInMainWorld('studio', {
     read: () => ipcRenderer.invoke('software:read'),
     check: () => ipcRenderer.invoke('software:check'),
     node: () => ipcRenderer.invoke('software:node'),
-    downloads: id => ipcRenderer.invoke('software:downloads', id),
-    versions: id => ipcRenderer.invoke('software:versions', id),
+    versions: (id, type) => ipcRenderer.invoke('software:versions', id, type),
     change: (id, version) => ipcRenderer.invoke('software:change', id, version),
     open: url => ipcRenderer.invoke('software:open', url),
     onChange: callback => ipcRenderer.on('software:changed', (_event, state) => callback(state))

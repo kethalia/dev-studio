@@ -24,13 +24,14 @@
     if (item.location) status.title = item.location;
 
     const actions = element('div', '', 'controls');
-    if (item.id === 'node') {
+    if (item.id === 'node' && (!item.manager || item.manager === 'node')) {
       actions.append(actionButton('Choose version', () => document.querySelector('[data-page="node"]').click()));
-    } else {
-      const managed = item.manager === 'npm' || item.manager === 'formula' || item.manager === 'cask' || item.manager === 'nvm-git';
-      const action = actionButton(managed ? 'Manage version' : 'Find versions', () => void selectVersion(item, output));
+    } else if (item.manager) {
+      const action = actionButton(item.installed ? 'Manage version' : 'Install', () => void selectVersion(item, output));
       action.disabled = busy;
       actions.append(action);
+    } else {
+      actions.append(element('small', 'Installer not supported'));
     }
     row.append(info, status, actions);
     return row;
@@ -133,71 +134,60 @@
     const dialog = ui('version-dialog');
     const select = ui('version-choice');
     const confirm = ui('version-confirm');
-    const explanation = ui('version-help');
     const message = ui('version-message');
-    const userManaged = item.manager === 'npm' || item.manager === 'nvm-git';
-    const brew = item.manager === 'formula' || item.manager === 'cask';
+    const brew = item.manager === 'formula' || item.manager === 'brew-alternative';
+    const app = item.manager === 'desktop-app';
     ui('version-title').textContent = item.name + ' versions';
-    explanation.textContent = item.version ? 'Installed: ' + item.version : 'No installed version found.';
+    ui('version-help').textContent = item.version ? 'Installed: ' + item.version : 'No installed version found.';
     select.replaceChildren();
-    select.hidden = false;
     select.disabled = true;
-    ui('version-label').hidden = false;
-    confirm.hidden = false;
     confirm.disabled = true;
-    confirm.textContent = 'Choose a version';
-    message.textContent = userManaged || brew ? (brew ? 'Homebrew can upgrade to its current release. For older versions, see the publisher’s releases.' :
-      'Choose a published version to upgrade or downgrade this installation.') :
-      'Use the publisher’s installer to choose a version for this Mac.';
-    ui('version-source').onclick = () => void openLink(item.url, message);
+    confirm.textContent = 'Change version';
+    message.textContent = 'Loading available versions…';
     ui('version-form').onsubmit = event => event.preventDefault();
     dialog.showModal();
-    const actions = new Map();
-    function addOption(label, action) {
-      const key = String(actions.size);
-      actions.set(key, action);
-      const option = element('option', label);
-      option.value = key;
+
+    const available = await api.software.versions(item.id, item.manager).catch(() => []);
+    if (!dialog.open || request !== versionRequest) return;
+    const values = brew ? ['latest', ...available] : available;
+    for (const version of values) {
+      const option = element('option', version === 'latest' ? 'Latest available from Homebrew' : version);
+      option.value = version;
       select.append(option);
     }
-    const addDownloadOptions = downloads => {
-      for (const { version, url } of downloads) {
-        addOption(version + ' (publisher)', { url });
-      }
-    };
-    if (brew) addOption(item.latest || 'Latest from Homebrew', { install: 'latest' });
-    const updateButton = () => {
-      const selection = actions.get(select.value);
-      confirm.disabled = !selection || busy;
-      select.disabled = !actions.size || busy;
-      confirm.textContent = selection?.url ? 'Open selected release' : brew ? 'Upgrade' : 'Use this version';
-    };
+    const installed = item.version?.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
+    if (installed && values.includes(installed)) select.value = installed;
+    function updateButton() {
+      const selected = select.value;
+      confirm.disabled = !selected || selected === installed || busy;
+      select.disabled = !values.length || busy;
+      if (!item.installed) confirm.textContent = 'Install';
+      else if (selected === installed) confirm.textContent = 'Installed';
+      else if (selected === 'latest') confirm.textContent = 'Upgrade';
+      else if (installed) {
+        const direction = selected.localeCompare(installed, 'en', { numeric: true });
+        confirm.textContent = direction < 0 ? 'Downgrade' : 'Upgrade';
+      } else confirm.textContent = 'Change version';
+    }
+    message.textContent = !values.length ? 'No versions could be loaded. Check your internet connection and try again.' :
+      app ? 'Quit the app before changing versions. Dev Studio keeps a backup of the current app.' :
+      brew ? 'Older releases can take longer to install and may not build on this Mac.' :
+      item.manager === 'corepack' ? 'Changes the default Yarn version. Projects can still choose their own version.' :
+      'Dev Studio uses the tool’s existing installer to change versions.';
     select.onchange = updateButton;
-    const [available, downloads] = await Promise.all([
-      userManaged ? api.software.versions(item.id).catch(() => []) : [],
-      userManaged ? [] : api.software.downloads(item.id).catch(() => [])
-    ]);
-    if (!dialog.open || request !== versionRequest) return;
-    for (const version of available) addOption(version, { install: version });
-    addDownloadOptions(downloads);
-    if (!actions.size) message.textContent = 'Version history is unavailable here. Open the publisher’s releases for more options.';
     updateButton();
     ui('version-form').onsubmit = async event => {
       event.preventDefault();
-      const selection = actions.get(select.value);
-      if (busy || confirm.disabled || !selection) return;
-      if (selection.url) {
-        await openLink(selection.url, message);
-        return;
-      }
+      if (busy || confirm.disabled || !select.value) return;
       busy = true;
       ui('version-close').disabled = true;
       updateButton();
       message.textContent = 'Changing ' + item.name + '…';
       try {
-        const updated = await api.software.change(item.id, selection.install);
+        const updated = await api.software.change(item.id, select.value);
         dialog.close();
-        output.textContent = item.name + ' version change completed.';
+        output.textContent = item.name + ' version change completed.' +
+          (updated.change?.backup ? ' Backup: ' + updated.change.backup : '');
         renderSoftware(updated);
       } catch (error) {
         message.textContent = errorMessage(error);
@@ -209,6 +199,7 @@
       }
     };
   }
+
 
   ui('version-close').onclick = () => ui('version-dialog').close();
   ui('version-dialog').addEventListener('cancel', event => { if (busy) event.preventDefault(); });

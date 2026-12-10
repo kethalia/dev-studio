@@ -7,6 +7,7 @@
   <title>Dev Studio</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="renderer.js"></script>
+  <script defer src="settings.js"></script>
 </head>
 <body>
   <aside>
@@ -14,10 +15,17 @@
     <nav aria-label="Workspace">
       <button type="button" aria-current="page" data-page="repositories">Repositories</button>
       <button type="button" data-page="tools">Tools</button>
+      <button type="button" data-page="node">Node versions</button>
+      <button type="button" data-page="shell">Shell</button>
+      <button type="button" data-page="updates">Updates</button>
     </nav>
     <div class="location" id="location" title="Projects directory">~/Projects</div>
   </aside>
   <main>
+    <div id="update-banner" class="notice" hidden>
+      <span id="update-banner-text"></span>
+      <button type="button" id="update-banner-open">View update</button>
+    </div>
     <section id="repositories" aria-labelledby="repo-title">
       <header>
         <div><h1 id="repo-title">Repositories</h1><p id="summary">Scanning your projects…</p></div>
@@ -54,6 +62,82 @@
         <thead><tr><th>Tool</th><th>Status</th><th>Version and location</th></tr></thead>
         <tbody id="tool-list"></tbody>
       </table>
+    </section>
+    <section id="node" aria-labelledby="node-title" hidden>
+      <header>
+        <div><h1 id="node-title">Node versions</h1><p>Manage Node.js through your existing nvm installation.</p></div>
+        <button type="button" id="nvm-refresh">Refresh</button>
+      </header>
+      <output id="nvm-message" aria-live="polite"></output>
+      <div id="nvm-controls" hidden>
+        <p id="nvm-summary" class="setting-summary"></p>
+        <form id="nvm-install">
+          <label for="nvm-version">Install a Node version</label>
+          <div class="controls">
+            <input id="nvm-version" type="text" placeholder="22 or lts/*" required maxlength="100">
+            <button type="submit" class="primary">Install</button>
+          </div>
+        </form>
+        <table>
+          <thead><tr><th>Installed version</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="nvm-versions"></tbody>
+        </table>
+        <h2>Aliases</h2>
+        <form id="nvm-alias">
+          <div class="controls wrapped">
+            <label for="alias-name">Alias</label>
+            <input id="alias-name" type="text" placeholder="default" required maxlength="100">
+            <label for="alias-target">Target</label>
+            <input id="alias-target" type="text" placeholder="22" maxlength="100">
+            <button type="submit" class="primary">Save alias</button>
+            <button type="button" id="alias-remove">Remove alias</button>
+          </div>
+        </form>
+        <pre id="nvm-aliases"></pre>
+      </div>
+    </section>
+    <section id="shell" aria-labelledby="shell-title" hidden>
+      <header>
+        <div><h1 id="shell-title">Shell</h1><p id="shell-path">Manage your effective .zshrc.</p></div>
+        <button type="button" id="shell-reload">Reload</button>
+      </header>
+      <output id="shell-message" aria-live="polite"></output>
+      <div id="shell-controls" hidden>
+        <form id="shell-settings">
+          <div class="field-grid">
+            <label for="shell-theme">Oh My Zsh theme</label><input id="shell-theme" type="text">
+            <label for="shell-plugins">Plugins, space separated</label><input id="shell-plugins" type="text">
+            <label for="shell-history-size">History size (HISTSIZE)</label><input id="shell-history-size" type="text" inputmode="numeric">
+            <label for="shell-save-history">Saved history (SAVEHIST)</label><input id="shell-save-history" type="text" inputmode="numeric">
+          </div>
+          <p>Custom, multiline, or absent settings can be edited in the proposed file.</p>
+          <button type="submit">Apply to preview</button>
+        </form>
+        <div class="file-grid">
+          <label for="shell-original">On disk<textarea id="shell-original" readonly spellcheck="false"></textarea></label>
+          <label for="shell-proposed">Proposed .zshrc<textarea id="shell-proposed" spellcheck="false"></textarea></label>
+        </div>
+        <div class="controls toolbar">
+          <button type="button" id="shell-save" class="primary">Validate and save</button>
+          <button type="button" id="shell-reset">Discard edits</button>
+        </div>
+      </div>
+    </section>
+    <section id="updates" aria-labelledby="update-title" hidden>
+      <header>
+        <div><h1 id="update-title">Updates</h1><p id="update-version"></p></div>
+        <button type="button" id="update-check">Check now</button>
+      </header>
+      <form id="update-form">
+        <label for="update-url">HTTPS release feed URL</label>
+        <div class="controls">
+          <input id="update-url" type="text" placeholder="https://example.com/dev-studio-release.json" maxlength="2048">
+          <button type="submit" class="primary">Save feed</button>
+        </div>
+        <p>Leave blank to turn off update checks.</p>
+      </form>
+      <output id="update-message" aria-live="polite"></output>
+      <button type="button" id="update-download" class="primary" hidden>Open download</button>
     </section>
   </main>
 </body>

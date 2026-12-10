@@ -5,6 +5,22 @@ contextBridge.exposeInMainWorld('studio', {
   clone: url => ipcRenderer.invoke('repositories:clone', url),
   operate: (operation, directories) => ipcRenderer.invoke('repositories:operate', operation, directories),
   subscribe: (directory, enabled) => ipcRenderer.invoke('repositories:subscribe', directory, enabled),
+  nvm: {
+    inspect: () => ipcRenderer.invoke('nvm:inspect'),
+    change: (action, name, value) => ipcRenderer.invoke('nvm:change', action, name, value)
+  },
+  shell: {
+    read: () => ipcRenderer.invoke('shell:read'),
+    preview: (contents, changes) => ipcRenderer.invoke('shell:preview', contents, changes),
+    save: (file, revision, contents) => ipcRenderer.invoke('shell:save', file, revision, contents)
+  },
+  updates: {
+    read: () => ipcRenderer.invoke('updates:read'),
+    configure: feed => ipcRenderer.invoke('updates:configure', feed),
+    check: () => ipcRenderer.invoke('updates:check'),
+    download: () => ipcRenderer.invoke('updates:download'),
+    onChange: callback => ipcRenderer.on('updates:changed', (_event, state) => callback(state))
+  },
   inventory: () => ipcRenderer.invoke('tools:inventory'),
   onChange: callback => ipcRenderer.on('repositories:changed', (_event, snapshot) => callback(snapshot))
 });

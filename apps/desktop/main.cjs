@@ -4,8 +4,13 @@ const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
 
+const { registerLocalFeatures } = require('./local-features.cjs');
+
 const root = path.join(app.getPath('home'), 'Projects');
 let window;
+const startLocalFeatures = registerLocalFeatures(status => {
+  if (window && !window.isDestroyed()) window.webContents.send('updates:changed', status);
+});
 let tray;
 let preferences;
 let queue = Promise.resolve();
@@ -138,6 +143,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(path.dirname(preferences), { recursive: true });
   const saved = await fs.readFile(preferences, 'utf8').then(JSON.parse).catch(() => []);
   if (Array.isArray(saved)) subscriptions = new Set(saved.filter(value => typeof value === 'string'));
+  await startLocalFeatures();
   createWindow();
   if (process.platform === 'darwin') {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><path fill="none" stroke="#000" stroke-width="1.5" d="M3 4h12v10H3z M6 7l2 2-2 2 M9 11h3"/></svg>';

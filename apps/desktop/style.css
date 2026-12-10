@@ -44,3 +44,18 @@ td small { color: var(--muted); margin-top: 3px; }
 td:first-child, th:first-child { padding-left: 13px; }
 .state { color: #4b5e50; font-size: 12px; }
 .incoming { color: #815323; font-weight: 700; }
+[hidden] { display: none !important; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; border: 1px solid #c9d8c9; border-radius: 9px; background: #e3ece1; padding: 9px 12px; color: var(--green); }
+.setting-summary { margin: 0 0 15px; }
+h2 { margin: 21px 0 10px; font-size: 19px; letter-spacing: -.025em; }
+.wrapped { flex-wrap: wrap; }
+.wrapped label { margin: 0; }
+.wrapped input { min-width: 90px; }
+pre { margin: 0; padding: 13px; border: 1px solid var(--border); border-radius: 8px; overflow: auto; background: #fffefa; }
+.field-grid { display: grid; grid-template-columns: minmax(155px, 1fr) 2fr; gap: 8px 14px; align-items: center; }
+.field-grid label { margin: 0; }
+#shell-settings button { margin-top: 10px; }
+.file-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 13px; }
+.file-grid label { display: grid; gap: 6px; min-width: 0; font-weight: 650; }
+textarea { min-height: 230px; width: 100%; padding: 8px; resize: vertical; font: 12px/1.5 ui-monospace, monospace; background: #fffefa; color: inherit; border: 1px solid var(--border); border-radius: 7px; }
+textarea[readonly] { background: #eeefe8; }

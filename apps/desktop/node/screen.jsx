@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Accordion } from '@base-ui/react/accordion';
 import { Button } from '@base-ui/react/button';
 import { Input } from '@base-ui/react/input';
-import { ChevronRight, ExternalLink } from 'lucide-react';
-import { Action, cleanError, Confirm, Disclosure, Header, TickBox } from '../ui.jsx';
+import { ChevronRight, CircleCheck, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { Action, cleanError, Confirm, Disclosure, Header, IconButton, TickBox } from '../ui.jsx';
 
 function groupVersions(releases, installed, onlyInstalled) {
   const entries = new Map(releases.map(entry => [entry.version, entry]));
@@ -57,26 +57,29 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
             const minorKey = 'minor-' + minor;
             return <VersionItem key={minorKey} value={minorKey} className="version-minor" label={minor}
               detail={installedIn(patches) ? 'Installed' : patches.length + (patches.length === 1 ? ' release' : ' releases')}>
-              <Accordion.Root {...controls(minorKey, ['patch-' + state.defaultVersion])}>
-                {patches.map(entry => {
-                  const version = entry.version;
-                  const patch = 'patch-' + version;
-                  const currentDefault = version === state.defaultVersion;
-                  const present = installed.has(version);
-                  return <VersionItem key={patch} value={patch} className="version-patch" label={version.slice(1)}
-                    detail={currentDefault ? 'Terminal default' : present ? 'Installed' : entry.lts ? entry.lts + ' support release' : ''}>
-                    <div className="controls patch-actions">
-                      {present ? <>
-                        <Button disabled={busy || currentDefault} onClick={() => void change('setAlias', 'Changing the default version…', 'default', version)}>Use by default</Button>
-                        <Confirm trigger="Remove" title={'Remove Node.js ' + version.slice(1) + '?'}
-                          description="This removes the installed version from this Mac."
-                          action="Remove" disabled={busy || currentDefault}
-                          confirm={() => void change('uninstall', 'Removing Node.js…', version)} />
-                      </> : <Button disabled={busy} onClick={() => void change('install', 'Installing Node.js ' + version.slice(1) + '…', version)}>Install</Button>}
-                    </div>
-                  </VersionItem>;
-                })}
-              </Accordion.Root>
+              {patches.map(entry => {
+                const version = entry.version;
+                const currentDefault = version === state.defaultVersion;
+                const present = installed.has(version);
+                const label = 'Node.js ' + version.slice(1);
+                const detail = currentDefault ? 'Terminal default' : present ? 'Installed' : entry.lts ? entry.lts + ' support release' : '';
+                return <div key={version} data-version={'patch-' + version} className="version-patch">
+                  <div><strong>{version.slice(1)}</strong>{detail && <small>{detail}</small>}</div>
+                  <div className="controls patch-actions">
+                    {present ? <>
+                      <IconButton icon={CircleCheck} label={'Use ' + label + ' by default'} disabled={busy || currentDefault}
+                        onClick={() => void change('setAlias', 'Changing the default version…', 'default', version)} />
+                      {currentDefault ? <IconButton icon={Trash2} label={'Remove ' + label} destructive disabled
+                        tooltip="Choose another default version before removing this one" /> :
+                        <Confirm trigger={<Trash2 size={16} aria-hidden="true" />} className="icon-button row-icon destructive-icon"
+                          aria-label={'Remove ' + label} tooltip={'Remove ' + label} title={'Remove ' + label + '?'}
+                          description="This removes the installed version from this Mac." action="Remove" destructive disabled={busy}
+                          confirm={() => void change('uninstall', 'Removing Node.js…', version)} />}
+                    </> : <IconButton icon={Download} label={'Install ' + label} disabled={busy}
+                      onClick={() => void change('install', 'Installing ' + label + '…', version)} />}
+                  </div>
+                </div>;
+              })}
             </VersionItem>;
           })}
         </Accordion.Root>

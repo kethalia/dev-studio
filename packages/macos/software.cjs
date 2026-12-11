@@ -6,7 +6,7 @@ const { inventory } = require('./tools.cjs');
 const nvm = require('./nvm.cjs');
 const { refreshEnvironment, run, runWithNvm } = require('./zsh.cjs');
 const { git } = require('./git.cjs');
-const { managedName, switchFormula } = require('./homebrew-versions.cjs');
+const { brew: runBrew, managedName, switchFormula } = require('./homebrew-versions.cjs');
 const desktopApps = require('./desktop-apps.cjs');
 const standalone = require('./standalone-tools.cjs');
 
@@ -159,6 +159,22 @@ async function installer(item, tool, brew, root) {
   return null;
 }
 
+function removalMethod(manager) {
+  if (manager?.type === 'desktop-app') return manager.cask ? 'cask' : 'trash';
+  return ['formula', 'npm', 'corepack', 'node', 'bun-files', 'nvm-files'].includes(manager?.type) ? manager.type : null;
+}
+
+async function currentInstallation(item) {
+  const [detected, brew, root, node] = await Promise.all([
+    inventory(), brewState().catch(() => ({ formulas: [], casks: [] })), npmRoot().catch(() => ''),
+    item.id === 'node' ? nvm.inspect().catch(() => null) : null
+  ]);
+  const tool = detected.find(entry => entry.name === item.name);
+  const manager = item.id === 'node' && tool?.installed === false && node?.available ?
+    { type: 'node' } : await installer(item, tool, brew, root);
+  return { tool, brew, manager, node };
+}
+
 async function brewUpdates() {
   const output = await run('command -v brew >/dev/null || exit 0; ' +
     'HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --json=v2 --greedy', [], 60_000);
@@ -173,7 +189,8 @@ async function inspect({ check = false, refresh = false } = {}) {
   ]);
   return Promise.all(catalog.map(async item => {
     const tool = detected.find(entry => entry.name === item.name);
-    const manager = await installer(item, tool, brew, root);
+    const manager = item.id === 'node' && tool?.installed === false && node?.available ?
+      { type: 'node' } : await installer(item, tool, brew, root);
     const installedVersion = manager?.type === 'node' && node.defaultVersion?.startsWith('v') ? node.defaultVersion : tool?.version;
     let latest = null;
     let updateState = check && tool?.installed ? 'unknown' : 'unchecked';
@@ -195,7 +212,7 @@ async function inspect({ check = false, refresh = false } = {}) {
     return {
       id: item.id, name: item.name, about: item.about, category: item.cask ? 'app' : 'tool',
       location: tool?.location, installed: tool?.installed, version: installedVersion,
-      manager: manager?.type ?? null, latest, updateState, url: item.url
+      manager: manager?.type ?? null, removal: tool?.installed ? removalMethod(manager) : null, latest, updateState, url: item.url
     };
   }));
 }
@@ -268,13 +285,16 @@ async function choices(id, type) {
 async function change(id, version) {
   const item = catalog.find(entry => entry.id === id);
   if (!item) throw new Error('Choose a listed tool or app.');
-  const [detected, brew, root] = await Promise.all([
-    inventory(), brewState().catch(() => ({ formulas: [], casks: [] })), npmRoot().catch(() => '')
-  ]);
-  const tool = detected.find(entry => entry.name === item.name);
-  const manager = await installer(item, tool, brew, root);
-  if (!manager || manager.type === 'node') throw new Error('This installation has no supported version manager.');
+  const { tool, brew, manager } = await currentInstallation(item);
+  if (!manager) throw new Error('This installation has no supported version manager.');
   try {
+    if (manager.type === 'node') {
+      if (typeof version !== 'string' || !(await nodeCatalog()).some(entry => entry.version === 'v' + version)) {
+        throw new Error('Choose a published Node.js version.');
+      }
+      await nvm.change('installDefault', 'v' + version);
+      return {};
+    }
     if (manager.type === 'desktop-app') {
       const release = (await downloads(id)).find(entry => entry.version === version);
       if (!release?.url) throw new Error('Choose a published app version.');
@@ -322,4 +342,34 @@ async function change(id, version) {
   }
 }
 
-module.exports = { change, choices, downloads, inspect, nodeCatalog };
+async function remove(id, expectedLocation, expectedVersion, trash) {
+  const item = catalog.find(entry => entry.id === id);
+  if (!item) throw new Error('Choose a listed tool or app.');
+  const { tool, manager, node } = await currentInstallation(item);
+  const version = manager?.type === 'node' && node?.defaultVersion?.startsWith('v') ? node.defaultVersion : tool?.version;
+  if (!tool?.installed || tool.location !== expectedLocation || version !== expectedVersion) {
+    throw new Error('The installation changed. Refresh the list before removing it.');
+  }
+  switch (removalMethod(manager)) {
+    case 'formula': await runBrew('uninstall', '--formula', manager.name); break;
+    case 'cask':
+      await desktopApps.assertRemovable(id, tool.location);
+      await runBrew('uninstall', '--cask', manager.cask);
+      break;
+    case 'npm': await run('npm uninstall --global "$1"', [manager.name], 120_000); break;
+    case 'corepack': await run('corepack disable yarn', [], 60_000); break;
+    case 'node': {
+      const current = versionParts(version)?.join('.');
+      if (!current || !node?.versions.includes('v' + current)) throw new Error('Choose an installed Node.js version.');
+      await nvm.change('uninstall', 'v' + current);
+      break;
+    }
+    case 'trash': await desktopApps.remove(id, tool.location, trash); break;
+    case 'bun-files': await trash(path.join(manager.directory, 'bun')); break;
+    case 'nvm-files': await trash(path.join(manager.directory, 'nvm.sh')); break;
+    default: throw new Error('This installation cannot be safely removed from Dev Studio.');
+  }
+  refreshEnvironment();
+}
+
+module.exports = { change, choices, downloads, inspect, nodeCatalog, remove };

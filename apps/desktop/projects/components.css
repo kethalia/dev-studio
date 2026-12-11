@@ -123,7 +123,7 @@
 .storage-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .storage-totals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 12px 0;
   border-radius: 8px;
   background: var(--section);
@@ -151,6 +151,11 @@
 .github-project-head { font-size: 12px; color: var(--muted); }
 .github-folder-notice { margin-bottom: 12px; }
 
+@media (max-width: 870px) {
+  .storage-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storage-totals > div:nth-child(odd) { border-left: 0; }
+  .storage-totals > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
 @media (max-width: 430px) {
   .storage-totals { grid-template-columns: 1fr; }
   .storage-totals > div + div { border-left: 0; border-top: 1px solid var(--line); }

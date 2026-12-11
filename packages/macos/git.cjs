@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { terminalEnvironment } = require('./zsh.cjs');
-const { cloneTarget, githubProjectName, pullBlocker } = require('../core/repos.cjs');
+const { cloneTarget, githubProjectName, projectRemoteKey, pullBlocker } = require('../core/repos.cjs');
 
 const exec = promisify(execFile);
 const ignoredDirectories = new Set(['node_modules', 'vendor', 'dist', 'build']);
@@ -64,7 +64,7 @@ async function discover(folders, { allowMissing } = {}) {
         const primary = remotes.find(([, name]) => name === 'origin') ??
           remotes.find(([, name]) => name === repo.remote) ?? (remotes.length === 1 ? remotes[0] : null);
         const githubId = primary ? githubProjectName(primary[2]) : null;
-        repos.push({ ...repo, folder, githubId });
+        repos.push({ ...repo, folder, githubId, remoteKey: primary ? projectRemoteKey(primary[2]) : null });
       } catch {
         failures.add(directory);
       }
@@ -106,7 +106,7 @@ async function sync(directory, operation) {
   return { state: 'done', message: 'Pulled', repo: await status(directory) };
 }
 
-async function clone(root, input, { githubCli = false } = {}) {
+async function clone(root, input, { credentialHelper } = {}) {
   const { remote, directory } = cloneTarget(input);
   await fs.mkdir(root, { recursive: true });
   const absoluteRoot = await fs.realpath(root);
@@ -124,7 +124,13 @@ async function clone(root, input, { githubCli = false } = {}) {
   // Reserve the destination so existing repositories are never reused.
   await fs.mkdir(target);
   try {
-    const credentials = githubCli ? ['--config', 'credential.https://github.com.helper=!gh auth git-credential'] : [];
+    const credentials = [];
+    if (['gh', 'glab'].includes(credentialHelper) && remote.startsWith('https://')) {
+      const host = new URL(remote).origin;
+      const key = 'credential.' + host + '.helper';
+      if (credentialHelper === 'glab') credentials.push('--config', key + '=');
+      credentials.push('--config', key + '=!' + credentialHelper + ' auth git-credential');
+    }
     await git(parent, '-c', 'protocol.file.allow=never', '-c', 'protocol.ext.allow=never', 'clone', ...credentials, '--', remote, target);
   } catch (error) {
     await fs.rmdir(target).catch(() => {});

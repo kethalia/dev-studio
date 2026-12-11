@@ -5,8 +5,13 @@ import { Input } from '@base-ui/react/input';
 import { Tabs } from '@base-ui/react/tabs';
 import { Select } from '@base-ui/react/select';
 import { ArrowDownToLine, Check, ChevronDown, Plus, RefreshCw, Search } from 'lucide-react';
-import { formatSize, GitHubProjects, StorageSummary } from './storage.jsx';
+import { formatSize, RemoteProjects, StorageSummary } from './storage.jsx';
 import { Action, cleanError, DialogFrame, TickBox } from '../ui.jsx';
+
+const providers = [
+  { id: 'github', label: 'GitHub' },
+  { id: 'gitlab', label: 'GitLab' }
+];
 
 const resultLabels = {
   Fetched: 'Checked online',
@@ -70,7 +75,7 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
     if (busy || !destination) return;
     setMessage('Adding the project…');
     try {
-      await clone(url, destination, online?.id);
+      await clone(url, destination, online);
       setMessage('');
       setUrl('');
       setOpen(false);
@@ -84,7 +89,7 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
       <Plus size={16} aria-hidden="true" /> Clone via link
     </Dialog.Trigger>
     <DialogFrame id="clone-dialog" title={online ? 'Clone ' + online.name : 'Clone a project'} busy={busy} initialFocus={online ? undefined : inputRef}
-      description={online ? 'Choose where to save this GitHub repository.' :
+      description={online ? 'Choose where to save this ' + online.label + ' repository.' :
         'Paste a clone link from GitHub, GitLab, or another Git host.'}>
       <form onSubmit={submit}>
         {!online && <>
@@ -152,10 +157,8 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const [sizeLoading, setSizeLoading] = useState(false);
   const [sizeError, setSizeError] = useState('');
   const [sizeRevision, setSizeRevision] = useState(0);
-  const [githubProjects, setGitHubProjects] = useState(null);
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteError, setRemoteError] = useState('');
-  const remotePending = useRef(false);
+  const [remoteState, setRemoteState] = useState({});
+  const remotePending = useRef(new Set());
   const [selected, setSelected] = useState(new Set());
   const [busy, setBusy] = useState(!sample);
   const [message, setMessage] = useState(sample ? '' : 'Looking for projects…');
@@ -166,7 +169,13 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const storageKey = snapshot ? JSON.stringify([snapshot.defaultFolder, repos.map(repo => repo.directory)]) : null;
   const storage = storageResult?.key === storageKey ? storageResult.value : null;
   const bytesByDirectory = new Map(storage?.projects.map(project => [project.directory, project.bytes]));
-  const cloned = new Set(repos.map(repo => repo.githubId).filter(Boolean));
+  const catalogs = providers.map(provider => ({ ...provider, ...remoteState[provider.id] }));
+  const localRemotes = new Set(repos.map(repo => repo.remoteKey).filter(Boolean));
+  const cloned = {
+    github: new Set(repos.map(repo => repo.githubId).filter(Boolean)),
+    gitlab: new Set((remoteState.gitlab?.projects ?? []).filter(project =>
+      project.remotes.some(remote => localRemotes.has(remote))).map(project => project.id))
+  };
   const searchText = query.trim().toLowerCase();
   const linkedProject = filter?.directory === query ? filter.directory : null;
   const visible = repos.filter(repo => linkedProject ? repo.directory === linkedProject :
@@ -214,22 +223,26 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
     return () => { active = false; };
   }, [api, storageKey, sizeRevision]);
 
-  async function loadGitHub() {
-    if (remotePending.current || !api.githubProjects) return;
-    remotePending.current = true;
-    setRemoteLoading(true);
-    setRemoteError('');
+  async function loadCatalog(id) {
+    if (remotePending.current.has(id) || !api.projectCatalog) return;
+    remotePending.current.add(id);
+    const update = patch => setRemoteState(previous => ({
+      ...previous, [id]: { ...previous[id], ...patch }
+    }));
+    update({ loading: true, error: '' });
     try {
-      setGitHubProjects(await api.githubProjects());
+      update({ projects: await api.projectCatalog(id) });
     } catch (error) {
-      setRemoteError(cleanError(error));
+      update({ error: cleanError(error) });
     } finally {
-      remotePending.current = false;
-      setRemoteLoading(false);
+      remotePending.current.delete(id);
+      update({ loading: false });
     }
   }
 
-  useEffect(() => { if (!sample) void loadGitHub(); }, [api, sample]);
+  useEffect(() => {
+    if (!sample) for (const { id } of providers) void loadCatalog(id);
+  }, [api, sample]);
 
   useEffect(() => {
     if (!filter) return;
@@ -297,19 +310,19 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
             setSizeRevision(previous => previous + 1);
           }, 'Looking for projects…')}>Rescan folders</Action>
         <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
-          clone={(url, folder, remoteId) => run(async () => {
-            accept(remoteId ? await api.cloneGitHub(remoteId, folder) : await api.clone(url, folder));
+          clone={(url, folder, online) => run(async () => {
+            accept(online ? await api.cloneRemote(online.provider, online.id, folder) : await api.clone(url, folder));
             return 'Project cloned.';
           }, '', false)} />
       </div>
     </header>
-    <StorageSummary storage={storage} localCount={snapshot ? repos.length : null} githubProjects={githubProjects}
-      cloned={cloned} loading={sizeLoading} remoteLoading={remoteLoading} storageError={sizeError}
-      remoteError={remoteError} localIncomplete={Boolean(snapshot?.failures?.length)} folder={snapshot?.defaultFolder} refresh={() => setSizeRevision(previous => previous + 1)} />
+    <StorageSummary storage={storage} localCount={snapshot ? repos.length : null} catalogs={catalogs}
+      cloned={cloned} loading={sizeLoading} storageError={sizeError}
+      localIncomplete={Boolean(snapshot?.failures?.length)} folder={snapshot?.defaultFolder} refresh={() => setSizeRevision(previous => previous + 1)} />
     <Tabs.Root value={tab} onValueChange={setTab}>
       <Tabs.List className="project-tabs" aria-label="Project location">
         <Tabs.Tab value="local">On this Mac</Tabs.Tab>
-        <Tabs.Tab value="github">GitHub</Tabs.Tab>
+        {providers.map(({ id, label }) => <Tabs.Tab key={id} value={id}>{label}</Tabs.Tab>)}
       </Tabs.List>
       <output id="message" aria-live="polite">{message}</output>
       <Tabs.Panel value="local">
@@ -361,11 +374,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
           </details>}
         </div>
       </Tabs.Panel>
-      <Tabs.Panel value="github">
-        <GitHubProjects projects={githubProjects} loading={remoteLoading} error={remoteError} cloned={cloned}
-          hasFolder={folders.length > 0} busy={busy} refresh={() => void loadGitHub()}
-          requestClone={project => setRequested({ project })} openFolders={openFolders} />
-      </Tabs.Panel>
+      {catalogs.map(({ id, label, projects, loading, error }) => <Tabs.Panel key={id} value={id}>
+        <RemoteProjects label={label} projects={projects} loading={loading} error={error} cloned={cloned[id]}
+          hasFolder={folders.length > 0} busy={busy} refresh={() => void loadCatalog(id)}
+          requestClone={project => setRequested({ project: { ...project, provider: id, label } })} openFolders={openFolders} />
+      </Tabs.Panel>)}
     </Tabs.Root>
   </>;
 }

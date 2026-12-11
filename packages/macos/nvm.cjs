@@ -5,7 +5,10 @@ const alias = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const target = /^[a-zA-Z0-9*][a-zA-Z0-9_.*\/-]*$/;
 const scripts = {
   install: 'nvm install "$1"',
-  uninstall: 'if [ "$(nvm current)" = "$1" ]; then nvm deactivate || exit 1; fi; nvm uninstall "$1"',
+  installDefault: 'nvm install "$1" && nvm alias default "$1"',
+  uninstall: 'if [ "$(nvm current)" = "$1" ]; then nvm deactivate || exit 1; fi; ' +
+    'previous=$(nvm version default); nvm uninstall "$1" || exit $?; ' +
+    'if [[ "$previous" == "$1" && "$(nvm version default)" == N/A ]]; then nvm unalias default 2>/dev/null || true; fi',
   setAlias: 'nvm alias "$1" "$2"',
   removeAlias: 'nvm unalias "$1"'
 };
@@ -24,7 +27,7 @@ async function inspect() {
 function argumentsFor(action, name, value) {
   if (typeof name !== 'string' || name.length > 100) throw new Error('Enter a valid nvm version or alias.');
   if (action === 'install' && (version.test(name) || ['node', 'lts/*'].includes(name))) return [name];
-  if (action === 'uninstall' && /^v\d+\.\d+\.\d+$/.test(name)) return [name];
+  if (['uninstall', 'installDefault'].includes(action) && /^v\d+\.\d+\.\d+$/.test(name)) return [name];
   if (action === 'removeAlias' && alias.test(name)) return [name];
   if (action === 'setAlias' && alias.test(name) && typeof value === 'string' && value.length <= 100 && target.test(value)) {
     return [name, value];
@@ -35,7 +38,7 @@ function argumentsFor(action, name, value) {
 async function change(action, name, value) {
   const args = argumentsFor(action, name, value);
   try {
-    await runWithNvm('command -v nvm >/dev/null || exit 1; ' + scripts[action], args, action === 'install' ? 600_000 : 60_000);
+    await runWithNvm('command -v nvm >/dev/null || exit 1; ' + scripts[action], args, ['install', 'installDefault'].includes(action) ? 600_000 : 60_000);
   } catch (error) {
     if (error.killed) throw new Error('The nvm command timed out. Refresh to check the installed versions.');
     const summary = [error.stderr, error.stdout?.split('\x1e').at(-1)].filter(Boolean).join('\n').trim().slice(-600);

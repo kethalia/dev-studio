@@ -141,4 +141,4 @@ async function switchFormula({ base, current, version, activeVersion, prefix, ve
   }
 }
 
-module.exports = { managedName, switchFormula };
+module.exports = { brew, managedName, switchFormula };

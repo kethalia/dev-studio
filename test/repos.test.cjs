@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadProjectFolders } = require('../apps/desktop/projects/folders.cjs');
-const { cloneTarget, githubProjectName, normalizeGitHubName } = require('../packages/core/repos.cjs');
+const { cloneTarget, githubProjectName, normalizeGitHubName, projectRemoteKey } = require('../packages/core/repos.cjs');
+const { readProject } = require('../packages/macos/gitlab-projects.cjs');
 const { measureStorage } = require('../packages/macos/project-storage.cjs');
 const { discover, status, sync } = require('../packages/macos/git.cjs');
 
@@ -157,4 +158,23 @@ test('measures working-tree and Git files, and counts nested checkout disk usage
   assert.equal(usage.bytes, parent.bytes);
   assert.equal(usage.unknown, 1);
   assert.ok(usage.volume.capacity >= usage.volume.available && usage.volume.capacity > 0);
+});
+
+test('uses GitLab repository bytes, preserves subgroups, and matches both clone transports', () => {
+  const project = {
+    path_with_namespace: 'group/subgroup/project',
+    ssh_url_to_repo: 'ssh://git@git-ssh.example.org:2222/group/subgroup/project.git',
+    http_url_to_repo: 'https://git.example.org/group/subgroup/project.git',
+    statistics: { repository_size: 34000, storage_size: 90000 }
+  };
+  const entry = readProject(project, 'git.example.org', 'ssh');
+  assert.equal(entry.url, project.ssh_url_to_repo);
+  assert.equal(entry.bytes, 34000);
+  assert.equal(entry.id, 'git.example.org/group/subgroup/project');
+  assert.ok(entry.remotes.includes(projectRemoteKey('git@git-ssh.example.org:group/subgroup/project.git')));
+  assert.ok(entry.remotes.includes(projectRemoteKey(project.http_url_to_repo)));
+  const unknown = readProject({ ...project, statistics: undefined }, 'git.example.org');
+  assert.equal(unknown.url, project.http_url_to_repo);
+  assert.equal(unknown.bytes, null);
+  assert.equal(readProject({ ...project, path_with_namespace: 'wrong/path' }, 'git.example.org'), null);
 });

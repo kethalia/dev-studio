@@ -2,22 +2,15 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const { terminalEnvironment } = require('./zsh.cjs');
 const { cloneTarget, pullBlocker } = require('../core/repos.cjs');
 
 const exec = promisify(execFile);
 const ignoredDirectories = new Set(['node_modules', 'vendor', 'dist', 'build']);
-let shellPath;
-function gitPath() {
-  if (process.platform !== 'darwin') return process.env.PATH;
-  shellPath ??= exec('/bin/zsh', ['-lic', 'printf "\\036%s\\037" "$PATH"'], {
-    timeout: 5_000, maxBuffer: 1024 * 1024
-  }).then(({ stdout }) => stdout.match(/\x1e([^\x1f]+)\x1f/)?.[1] || process.env.PATH,
-    () => process.env.PATH);
-  return shellPath;
-}
 
 const git = async (directory, ...args) => {
-  const env = { ...process.env, PATH: await gitPath(), GIT_TERMINAL_PROMPT: '0' };
+  const shellPath = process.platform === 'darwin' ? (await terminalEnvironment()).env.PATH : process.env.PATH;
+  const env = { ...process.env, PATH: shellPath || process.env.PATH, GIT_TERMINAL_PROMPT: '0' };
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key];
   const { stdout } = await exec('git', ['-C', directory, ...args], { env, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
   return stdout.trimEnd();

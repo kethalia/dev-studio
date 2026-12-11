@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { login } = require('./zsh.cjs');
+const { run: runShell } = require('./zsh.cjs');
 const { compareVersions, versionParts } = require('../core/versions.cjs');
 
 const tap = 'dev-studio/local-versions';
@@ -8,7 +8,7 @@ const formulaName = /^[a-z][a-z0-9-]*(?:@\d+(?:\.\d+){0,2})?(?:@\d+(?:\.\d+){0,2
 const exact = /^\d{1,4}\.\d{1,4}(?:\.\d{1,4})?$/;
 
 function brew(...args) {
-  return login('HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew "$@"', args, 1_800_000);
+  return runShell('HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew "$@"', args, 1_800_000);
 }
 
 async function formulaInfo(run, name) {

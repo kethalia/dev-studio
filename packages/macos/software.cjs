@@ -4,7 +4,7 @@ const os = require('node:os');
 const { compareVersions, nodeVersions, versionParts } = require('../core/versions.cjs');
 const { inventory } = require('./tools.cjs');
 const nvm = require('./nvm.cjs');
-const { login } = require('./zsh.cjs');
+const { refreshEnvironment, run, runWithNvm } = require('./zsh.cjs');
 const { git } = require('./git.cjs');
 const { managedName, switchFormula } = require('./homebrew-versions.cjs');
 const desktopApps = require('./desktop-apps.cjs');
@@ -90,7 +90,7 @@ async function upstream(item, installed, refresh) {
 }
 
 async function brewState() {
-  const output = await login("command -v brew >/dev/null || exit 0; " +
+  const output = await run("command -v brew >/dev/null || exit 0; " +
     "HOMEBREW_NO_AUTO_UPDATE=1 brew list --formula --versions; printf '\\037'; " +
     "HOMEBREW_NO_AUTO_UPDATE=1 brew list --cask --versions; printf '\\037'; brew --prefix");
   const [formulas, casks, prefix] = output.trim().split('\x1f');
@@ -102,11 +102,11 @@ async function brewState() {
 }
 
 async function npmRoot() {
-  return (await login('command -v npm >/dev/null && npm root -g || true')).trim();
+  return (await run('command -v npm >/dev/null && npm root -g || true')).trim();
 }
 
 async function nvmCheckout() {
-  const reported = (await login('command -v nvm >/dev/null && print -r -- "$NVM_DIR" || true')).trim();
+  const reported = (await runWithNvm('command -v nvm >/dev/null && print -r -- "$NVM_DIR" || true')).trim();
   if (!path.isAbsolute(reported)) return null;
   try {
     const directory = await fs.realpath(reported);
@@ -135,7 +135,7 @@ async function installer(item, tool, brew, root) {
   }
   if (item.id === 'node' && /\/versions\/node\/v\d+\.\d+\.\d+\/bin\/node$/.test(realLocation)) return { type: 'node' };
   if (item.id === 'yarn' && /\/corepack\//.test(realLocation) &&
-      (await login('command -v corepack || true').catch(() => '')).trim()) return { type: 'corepack' };
+      (await run('command -v corepack || true').catch(() => '')).trim()) return { type: 'corepack' };
   if (item.npm && root && realLocation.startsWith(path.join(root, item.npm) + path.sep)) {
     return { type: 'npm', name: item.npm, location: realLocation };
   }
@@ -160,7 +160,7 @@ async function installer(item, tool, brew, root) {
 }
 
 async function brewUpdates() {
-  const output = await login('command -v brew >/dev/null || exit 0; ' +
+  const output = await run('command -v brew >/dev/null || exit 0; ' +
     'HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --json=v2 --greedy', [], 60_000);
   return output.trim() ? JSON.parse(output) : { formulae: [], casks: [] };
 }
@@ -287,6 +287,7 @@ async function change(id, version) {
       throw new Error('Choose a published version.');
     }
     async function verify(wanted = version) {
+      if (viaBrew) refreshEnvironment();
       const active = (await inventory()).find(entry => entry.name === item.name);
       if (!versionParts(active?.version) || compareVersions(active.version, wanted) !== 0) {
         throw new Error('The requested version did not become active in a new terminal. Another installation may be first in your PATH.');
@@ -302,9 +303,9 @@ async function change(id, version) {
       const asset = release.assets?.find(entry => entry.name === 'bun-darwin-aarch64.zip');
       return await standalone.installBun(manager.directory, version, asset, verify);
     } else if (manager.type === 'npm') {
-      await login('npm install --global "$1"', [manager.name + '@' + version], 600_000);
+      await run('npm install --global "$1"', [manager.name + '@' + version], 600_000);
     } else if (manager.type === 'corepack') {
-      await login('corepack install --global "$1"', ['yarn@' + version], 600_000);
+      await run('corepack install --global "$1"', ['yarn@' + version], 600_000);
     } else {
       const directory = manager.directory;
       if (await git(directory, 'status', '--porcelain', '--untracked-files=no')) {

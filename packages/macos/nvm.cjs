@@ -1,4 +1,4 @@
-const { login } = require('./zsh.cjs');
+const { runWithNvm, refreshEnvironment } = require('./zsh.cjs');
 
 const version = /^v?\d+(?:\.\d+){0,2}$/;
 const alias = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
@@ -11,7 +11,7 @@ const scripts = {
 };
 
 async function inspect() {
-  const output = await login("command -v nvm >/dev/null || exit 0; " +
+  const output = await runWithNvm("command -v nvm >/dev/null || exit 0; " +
     "nvm --version; nvm current; nvm version default; " +
     "printf '\\037'; nvm ls --no-colors --no-alias; printf '\\037'; nvm alias --no-colors; true");
   const [meta, installed, aliases] = output.split('\x1f');
@@ -35,12 +35,13 @@ function argumentsFor(action, name, value) {
 async function change(action, name, value) {
   const args = argumentsFor(action, name, value);
   try {
-    await login('command -v nvm >/dev/null || exit 1; ' + scripts[action], args, action === 'install' ? 600_000 : 60_000);
+    await runWithNvm('command -v nvm >/dev/null || exit 1; ' + scripts[action], args, action === 'install' ? 600_000 : 60_000);
   } catch (error) {
     if (error.killed) throw new Error('The nvm command timed out. Refresh to check the installed versions.');
     const summary = [error.stderr, error.stdout?.split('\x1e').at(-1)].filter(Boolean).join('\n').trim().slice(-600);
     throw new Error(summary || 'nvm could not complete the command. Check that nvm is loaded in zsh.');
   }
+  refreshEnvironment();
   return inspect();
 }
 

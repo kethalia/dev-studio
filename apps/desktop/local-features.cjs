@@ -3,11 +3,12 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const nvm = require('../../packages/macos/nvm.cjs');
 const zsh = require('../../packages/macos/zsh-config.cjs');
+const { refreshEnvironment } = require('../../packages/macos/zsh.cjs');
 const { applySettings, readSettings } = require('../../packages/core/zsh-settings.cjs');
 const { checkRelease, httpsUrl } = require('../../packages/core/releases.cjs');
 
-function shellSnapshot(file) {
-  return { ...file, settings: readSettings(file.contents) };
+async function shellSnapshot(file) {
+  return { ...file, settings: readSettings(file.contents), snapshots: await zsh.snapshots(file.target) };
 }
 
 function registerLocalFeatures(publishUpdate, mutateSoftware) {
@@ -64,7 +65,16 @@ function registerLocalFeatures(publishUpdate, mutateSoftware) {
   });
   ipcMain.handle('shell:save', (_event, file, revision, contents) => shellMutation(async () => {
     if (file !== await zsh.effectiveFile()) throw new Error('The effective .zshrc path changed. Reload before saving.');
-    return shellSnapshot(await zsh.save(file, revision, contents));
+    const saved = await zsh.save(file, revision, contents);
+    if (saved.revision !== revision) refreshEnvironment();
+    return shellSnapshot(saved);
+  }));
+
+  ipcMain.handle('shell:restore', (_event, file, revision, id) => shellMutation(async () => {
+    if (file !== await zsh.effectiveFile()) throw new Error('The effective .zshrc path changed. Reload before restoring.');
+    const restored = await zsh.restore(file, revision, id);
+    if (restored.revision !== revision) refreshEnvironment();
+    return shellSnapshot(restored);
   }));
 
   ipcMain.handle('updates:read', () => release);

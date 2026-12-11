@@ -14,7 +14,7 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 - Turn on **Notify me** for individual projects. Dev Studio checks them every three minutes while it runs, including from the macOS menu bar.
 - **Tools** shows locally installed tools and update availability. **Apps** covers VS Code and iTerm2. The version picker shows Homebrew upgrades and version-specific publisher releases when available.
 - **Node.js** lists published Apple-silicon releases by major, minor, and patch. Install versions through nvm and choose the default for new terminals. Version shortcuts are under the advanced controls.
-- **Terminal setup** previews Oh My Zsh themes and offers a multi-select for plugins with links to their documentation. Use the advanced file preview for custom config. Dev Studio validates syntax, checks for external edits, and creates a backup before saving.
+- **Terminal setup** previews Oh My Zsh themes and offers a multi-select for plugins with links to their documentation. Use the advanced file preview for custom config. Dev Studio validates syntax, checks for external edits, and saves the previous file in **Terminal setup → Configuration history**. Restoring a version saves a copy of the current file. Tool commands share a cached shell environment, which refreshes after Dev Studio changes your shell settings or nvm versions.
 - **Updates** brings together remote project changes, tracked tool and app releases, and the optional Dev Studio release feed. Software checks run shortly after startup and then every six hours. New software updates generate macOS notifications when the OS permits them.
 
 ## Appearance

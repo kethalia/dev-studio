@@ -24,7 +24,8 @@ contextBridge.exposeInMainWorld('studio', {
   shell: {
     read: () => ipcRenderer.invoke('shell:read'),
     preview: (contents, changes) => ipcRenderer.invoke('shell:preview', contents, changes),
-    save: (file, revision, contents) => ipcRenderer.invoke('shell:save', file, revision, contents)
+    save: (file, revision, contents) => ipcRenderer.invoke('shell:save', file, revision, contents),
+    restore: (file, revision, id) => ipcRenderer.invoke('shell:restore', file, revision, id)
   },
   updates: {
     read: () => ipcRenderer.invoke('updates:read'),

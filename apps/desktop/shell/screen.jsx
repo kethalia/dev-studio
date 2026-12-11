@@ -130,6 +130,23 @@ function AdvancedShell({ state, contents, setContents, settings, fieldValues, se
   </Disclosure>;
 }
 
+function ConfigurationHistory({ snapshots, busy, changed, restore }) {
+  return <Disclosure id="shell-history" label="Configuration history">
+    {snapshots.length ? <ul className="shell-history-list">
+      {snapshots.map(snapshot => {
+        const date = new Date(snapshot.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' });
+        return <li key={snapshot.id}>
+          <time dateTime={snapshot.date}>{date}</time>
+          <Confirm trigger="Restore" aria-label={'Restore configuration from ' + date} title="Restore this configuration?"
+            description={'Restore the .zshrc saved on ' + date + '. Dev Studio will save a copy of the current file first.' +
+              (changed ? ' This will also discard your unsaved edits.' : '')}
+            action="Restore configuration" disabled={busy} confirm={() => restore(snapshot.id)} />
+        </li>;
+      })}
+    </ul> : <p>Previous versions appear here after you save changes to an existing configuration.</p>}
+  </Disclosure>;
+}
+
 export function ShellScreen({ api, active }) {
   const [state, setState] = useState(null);
   const [contents, setContents] = useState('');
@@ -177,6 +194,13 @@ export function ShellScreen({ api, active }) {
     void run(async () => accept(await api.shell.read()), 'Reading your terminal settings…');
   }
 
+  function restore(id) {
+    void run(async () => {
+      accept(await api.shell.restore(state.file, state.revision, id));
+      return 'Configuration restored. Open a new terminal to use it.';
+    }, 'Restoring configuration…');
+  }
+
   function open(url) {
     void api.software.open(url).catch(error => setMessage(cleanError(error)));
   }
@@ -202,8 +226,9 @@ export function ShellScreen({ api, active }) {
       </p>}
       <AdvancedShell state={state} contents={contents} setContents={setContents} settings={settings} fieldValues={fieldValues}
         setFieldValues={setFieldValues} busy={busy} preview={preview} />
+      <ConfigurationHistory snapshots={state.snapshots ?? []} busy={busy} changed={changed} restore={restore} />
       <div className="save-bar">
-        <p aria-live="polite">{changed ? 'Changes ready to save. A backup will be created.' : 'No unsaved changes.'}</p>
+        <p aria-live="polite">{changed ? 'Changes ready to save.' : 'No unsaved changes.'}</p>
         <div className="controls">
           <Button id="shell-reset" disabled={!changed || busy} onClick={() => { accept(state); setMessage(''); }}>Discard edits</Button>
           <Button id="shell-save" className="primary" disabled={!changed || busy} onClick={() => void run(async () => {

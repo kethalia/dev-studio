@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { Input } from '@base-ui/react/input';
+import { Tabs } from '@base-ui/react/tabs';
 import { Select } from '@base-ui/react/select';
 import { ArrowDownToLine, Check, ChevronDown, Plus, RefreshCw, Search } from 'lucide-react';
+import { formatSize, GitHubProjects, StorageSummary } from './storage.jsx';
 import { Action, cleanError, DialogFrame, TickBox } from '../ui.jsx';
 
 const resultLabels = {
@@ -33,13 +35,22 @@ function needsAttention(repo) {
   return repo.behind || repo.ahead || repo.dirty || repo.inProgress || repo.checkFailed || !repo.trackingAvailable;
 }
 
-function AddProject({ busy, clone, folders, defaultFolder }) {
+function AddProject({ busy, clone, folders, defaultFolder, requested }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [folder, setFolder] = useState(null);
+  const [online, setOnline] = useState(null);
   const destination = folders.includes(folder) ? folder : defaultFolder ?? null;
   const [message, setMessage] = useState('');
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (!requested) return;
+    setOnline(requested.project);
+    setFolder(null);
+    setMessage('');
+    setOpen(true);
+  }, [requested]);
 
   function changeOpen(next, details) {
     if (busy) {
@@ -48,6 +59,7 @@ function AddProject({ busy, clone, folders, defaultFolder }) {
     }
     setOpen(next);
     if (next) {
+      setOnline(null);
       setFolder(null);
       setMessage('');
     }
@@ -58,7 +70,7 @@ function AddProject({ busy, clone, folders, defaultFolder }) {
     if (busy || !destination) return;
     setMessage('Adding the project…');
     try {
-      await clone(url, destination);
+      await clone(url, destination, online?.id);
       setMessage('');
       setUrl('');
       setOpen(false);
@@ -69,14 +81,17 @@ function AddProject({ busy, clone, folders, defaultFolder }) {
 
   return <Dialog.Root open={open} onOpenChange={changeOpen}>
     <Dialog.Trigger id="clone-open" disabled={busy || !folders.length} className="primary with-icon">
-      <Plus size={16} aria-hidden="true" /> Add a project
+      <Plus size={16} aria-hidden="true" /> Clone via link
     </Dialog.Trigger>
-    <DialogFrame id="clone-dialog" title="Add a GitLab project" busy={busy} initialFocus={inputRef}
-      description="Copy the clone link from GitLab. Dev Studio will recreate the project’s group folders inside the location you choose.">
+    <DialogFrame id="clone-dialog" title={online ? 'Clone ' + online.name : 'Clone a project'} busy={busy} initialFocus={online ? undefined : inputRef}
+      description={online ? 'Choose where to save this GitHub repository.' :
+        'Paste a clone link from GitHub, GitLab, or another Git host.'}>
       <form onSubmit={submit}>
-        <label className="project-field" htmlFor="clone-url">GitLab clone link</label>
-        <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
-          placeholder="git@gitlab.com:group/project.git" required maxLength={2048} readOnly={busy} />
+        {!online && <>
+          <label className="project-field" htmlFor="clone-url">Clone link</label>
+          <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
+            placeholder="https://github.com/owner/project.git" required maxLength={2048} readOnly={busy} />
+        </>}
         <Select.Root items={folders} value={destination} onValueChange={setFolder} disabled={busy}>
           <Select.Label className="project-field">Save in</Select.Label>
           <Select.Trigger className="clone-folder-trigger">
@@ -98,14 +113,14 @@ function AddProject({ busy, clone, folders, defaultFolder }) {
         <output id="clone-error" aria-live="polite">{message}</output>
         <div className="controls dialog-actions">
           <Dialog.Close id="clone-close" disabled={busy}>Cancel</Dialog.Close>
-          <Button type="submit" className="primary" disabled={busy || !destination}>Add project</Button>
+          <Button type="submit" className="primary" disabled={busy || !destination}>Clone project</Button>
         </div>
       </form>
     </DialogFrame>
   </Dialog.Root>;
 }
 
-function ProjectRow({ repo, selected, busy, showFolder, onSelect, onWatch }) {
+function ProjectRow({ repo, size, selected, busy, showFolder, onSelect, onWatch }) {
   const parts = repo.name.split('/');
   const title = parts.pop();
   const checkedAt = repo.lastCheck ? new Date(repo.lastCheck) : null;
@@ -114,6 +129,7 @@ function ProjectRow({ repo, selected, busy, showFolder, onSelect, onWatch }) {
     <TickBox aria-label={'Select ' + (showFolder ? repo.directory : repo.name)} checked={selected} onCheckedChange={onSelect} />
     <div><strong>{title}</strong><small>{[parts.join('/'), branch].filter(Boolean).join(' / ')}</small>
       {showFolder && <small>{repo.folder}</small>}</div>
+    <small className="project-size" title="Space used on disk">{formatSize(size)}</small>
     <div className={'project-status' + (needsAttention(repo) ? ' attention' : '')}>
       <span>{status(repo)}</span>
       {repo.checkFailed && Boolean(repo.behind) && <small>Latest online check failed</small>}
@@ -130,6 +146,16 @@ function ProjectRow({ repo, selected, busy, showFolder, onSelect, onWatch }) {
 export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = null }) {
   const [snapshot, setSnapshot] = useState(sample);
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState('local');
+  const [requested, setRequested] = useState(null);
+  const [storageResult, setStorage] = useState(null);
+  const [sizeLoading, setSizeLoading] = useState(false);
+  const [sizeError, setSizeError] = useState('');
+  const [sizeRevision, setSizeRevision] = useState(0);
+  const [githubProjects, setGitHubProjects] = useState(null);
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState('');
+  const remotePending = useRef(false);
   const [selected, setSelected] = useState(new Set());
   const [busy, setBusy] = useState(!sample);
   const [message, setMessage] = useState(sample ? '' : 'Looking for projects…');
@@ -137,6 +163,10 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const search = useRef(null);
   const repos = snapshot?.repos ?? [];
   const folders = snapshot?.folders ?? [];
+  const storageKey = snapshot ? JSON.stringify([snapshot.defaultFolder, repos.map(repo => repo.directory)]) : null;
+  const storage = storageResult?.key === storageKey ? storageResult.value : null;
+  const bytesByDirectory = new Map(storage?.projects.map(project => [project.directory, project.bytes]));
+  const cloned = new Set(repos.map(repo => repo.githubId).filter(Boolean));
   const searchText = query.trim().toLowerCase();
   const linkedProject = filter?.directory === query ? filter.directory : null;
   const visible = repos.filter(repo => linkedProject ? repo.directory === linkedProject :
@@ -170,7 +200,40 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   }, [api, onSnapshot, sample]);
 
   useEffect(() => {
+    if (storageKey === null || !api.projectStorage) return;
+    let active = true;
+    setSizeLoading(true);
+    setSizeError('');
+    api.projectStorage().then(value => {
+      if (active) setStorage({ key: storageKey, value });
+    }).catch(error => {
+      if (active) { setStorage(null); setSizeError(cleanError(error)); }
+    }).finally(() => {
+      if (active) setSizeLoading(false);
+    });
+    return () => { active = false; };
+  }, [api, storageKey, sizeRevision]);
+
+  async function loadGitHub() {
+    if (remotePending.current || !api.githubProjects) return;
+    remotePending.current = true;
+    setRemoteLoading(true);
+    setRemoteError('');
+    try {
+      setGitHubProjects(await api.githubProjects());
+    } catch (error) {
+      setRemoteError(cleanError(error));
+    } finally {
+      remotePending.current = false;
+      setRemoteLoading(false);
+    }
+  }
+
+  useEffect(() => { if (!sample) void loadGitHub(); }, [api, sample]);
+
+  useEffect(() => {
     if (!filter) return;
+    setTab('local');
     setQuery(filter.directory);
     search.current?.focus();
   }, [filter]);
@@ -216,6 +279,7 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
     const directories = count ? [...selected] : repos.map(repo => repo.directory);
     void run(async () => {
       const results = await api.operate(operation, directories);
+      setSizeRevision(previous => previous + 1);
       return results.map(result => {
         const name = (folders.length === 1 && repos.find(repo => repo.directory === result.directory)?.name) || result.directory;
         return name + ': ' + (resultLabels[result.message] ?? 'Could not complete the request. Check your connection and access to the project.');
@@ -228,59 +292,80 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
       <div><h1 id="repo-title">Projects</h1><p>See what’s changed in your Git projects.</p></div>
       <div className="controls">
         <Action id="refresh" icon={RefreshCw} disabled={busy} className="quiet"
-          onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Rescan folders</Action>
-        <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder}
-          clone={(url, folder) => run(async () => { accept(await api.clone(url, folder)); return 'Project added.'; }, '', false)} />
+          onClick={() => void run(async () => {
+            accept(await api.scan());
+            setSizeRevision(previous => previous + 1);
+          }, 'Looking for projects…')}>Rescan folders</Action>
+        <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
+          clone={(url, folder, remoteId) => run(async () => {
+            accept(remoteId ? await api.cloneGitHub(remoteId, folder) : await api.clone(url, folder));
+            return 'Project cloned.';
+          }, '', false)} />
       </div>
     </header>
-    <div className="pulse" id="repo-pulse">
-      <div><span className="pulse-dot gold" aria-hidden="true" /><strong>{snapshot ? repos.filter(repo => repo.behind).length : '—'}</strong><span>with new changes</span></div>
-      <div><span className="pulse-dot blue" aria-hidden="true" /><strong>{snapshot ? repos.filter(repo => repo.subscribed).length : '—'}</strong><span>watched</span></div>
-      <div><span className="pulse-dot white" aria-hidden="true" /><strong>{snapshot ? repos.length : '—'}</strong><span>projects on this Mac</span></div>
-    </div>
-    <div className="controls toolbar">
-      <label className="search-control"><Search size={16} aria-hidden="true" />
-        <Input ref={search} id="search" type="search" value={query} onValueChange={setQuery}
-          placeholder="Find a project" aria-label="Find a project" />
-      </label>
-      <Action id="fetch" icon={RefreshCw} disabled={busy || !repos.length} onClick={() => operate('fetch')}>
-        {count ? 'Check selected projects (' + count + ')' : 'Check all projects'}
-      </Action>
-      <Action id="pull" icon={ArrowDownToLine} className="primary" disabled={busy || !repos.length} onClick={() => operate('pull')}>
-        {count ? 'Download selected changes (' + count + ')' : 'Download all changes'}
-      </Action>
-    </div>
-    <output id="message" aria-live="polite">{message}</output>
-    <div className="project-list">
-      <div className="project-table-head">
-        <div className="project-select-all"><TickBox id="select-all" aria-labelledby="select-all-label"
-          disabled={!visible.length} checked={allVisibleSelected}
-          indeterminate={!allVisibleSelected && visible.some(repo => selected.has(repo.directory))}
-          onCheckedChange={selectVisible} /><span id="select-all-label" onClick={() => selectVisible(!allVisibleSelected)}>Select all shown</span></div>
-        <span className="project-check">Last checked</span><span className="watch-heading">Notify me</span>
-      </div>
-      <div id="repos">
-        {[
-          ['Needs attention', visible.filter(needsAttention)],
-          ['Up to date', visible.filter(repo => !needsAttention(repo))]
-        ].filter(([, group]) => group.length).map(([title, group]) => <section key={title} className="project-group">
-          <h2>{title}</h2>
-          {group.map(repo => <ProjectRow key={repo.directory} repo={repo} busy={busy} showFolder={folders.length > 1} selected={selected.has(repo.directory)}
-            onSelect={checked => selectOne(repo.directory, checked)}
-            onWatch={checked => void run(async () => {
-              await api.subscribe(repo.directory, checked);
-            }, 'Saving notification preference…')} />)}
-        </section>)}
-        {!visible.length && <div className="empty"><p>{!snapshot ? 'Looking for projects…' : query ?
-          'No projects match your search.' : folders.length ?
-            'Add a project from GitLab or add a folder that already contains projects.' : 'Add a project folder to get started.'}</p>
-          {snapshot && !query && <Button className="project-folder-link" onClick={openFolders}>Manage project folders</Button>}
-        </div>}
-      </div>
-      {Boolean(snapshot?.failures?.length) && <details className="empty project-scan-failures">
-        <summary>Couldn’t read {snapshot.failures.length} {snapshot.failures.length === 1 ? 'location' : 'locations'}</summary>
-        <ul>{snapshot.failures.map(location => <li key={location}>{location}</li>)}</ul>
-      </details>}
-    </div>
+    <StorageSummary storage={storage} localCount={snapshot ? repos.length : null} githubProjects={githubProjects}
+      cloned={cloned} loading={sizeLoading} remoteLoading={remoteLoading} storageError={sizeError}
+      remoteError={remoteError} localIncomplete={Boolean(snapshot?.failures?.length)} folder={snapshot?.defaultFolder} refresh={() => setSizeRevision(previous => previous + 1)} />
+    <Tabs.Root value={tab} onValueChange={setTab}>
+      <Tabs.List className="project-tabs" aria-label="Project location">
+        <Tabs.Tab value="local">On this Mac</Tabs.Tab>
+        <Tabs.Tab value="github">GitHub</Tabs.Tab>
+      </Tabs.List>
+      <output id="message" aria-live="polite">{message}</output>
+      <Tabs.Panel value="local">
+        <div className="pulse" id="repo-pulse">
+          <div><span className="pulse-dot gold" aria-hidden="true" /><strong>{snapshot ? repos.filter(repo => repo.behind).length : '—'}</strong><span>with new changes</span></div>
+          <div><span className="pulse-dot blue" aria-hidden="true" /><strong>{snapshot ? repos.filter(repo => repo.subscribed).length : '—'}</strong><span>watched</span></div>
+        </div>
+        <div className="controls toolbar">
+          <label className="search-control"><Search size={16} aria-hidden="true" />
+            <Input ref={search} id="search" type="search" value={query} onValueChange={setQuery}
+              placeholder="Find a project" aria-label="Find a project" />
+          </label>
+          <Action id="fetch" icon={RefreshCw} disabled={busy || !repos.length} onClick={() => operate('fetch')}>
+            {count ? 'Check selected projects (' + count + ')' : 'Check all projects'}
+          </Action>
+          <Action id="pull" icon={ArrowDownToLine} className="primary" disabled={busy || !repos.length} onClick={() => operate('pull')}>
+            {count ? 'Download selected changes (' + count + ')' : 'Download all changes'}
+          </Action>
+        </div>
+        <div className="project-list">
+          <div className="project-table-head">
+            <div className="project-select-all"><TickBox id="select-all" aria-labelledby="select-all-label"
+              disabled={!visible.length} checked={allVisibleSelected}
+              indeterminate={!allVisibleSelected && visible.some(repo => selected.has(repo.directory))}
+              onCheckedChange={selectVisible} /><span id="select-all-label" onClick={() => selectVisible(!allVisibleSelected)}>Select all shown</span></div>
+            <span className="project-size">On disk</span><span className="project-check">Last checked</span><span className="watch-heading">Notify me</span>
+          </div>
+          <div id="repos">
+            {[
+              ['Needs attention', visible.filter(needsAttention)],
+              ['Up to date', visible.filter(repo => !needsAttention(repo))]
+            ].filter(([, group]) => group.length).map(([title, group]) => <section key={title} className="project-group">
+              <h2>{title}</h2>
+              {group.map(repo => <ProjectRow key={repo.directory} repo={repo} size={bytesByDirectory.get(repo.directory)} busy={busy} showFolder={folders.length > 1} selected={selected.has(repo.directory)}
+                onSelect={checked => selectOne(repo.directory, checked)}
+                onWatch={checked => void run(async () => {
+                  await api.subscribe(repo.directory, checked);
+                }, 'Saving notification preference…')} />)}
+            </section>)}
+            {!visible.length && <div className="empty"><p>{!snapshot ? 'Looking for projects…' : query ?
+              'No projects match your search.' : folders.length ?
+                'Clone a project or add a folder that already contains projects.' : 'Add a project folder to get started.'}</p>
+              {snapshot && !query && <Button className="project-folder-link" onClick={openFolders}>Manage project folders</Button>}
+            </div>}
+          </div>
+          {Boolean(snapshot?.failures?.length) && <details className="empty project-scan-failures">
+            <summary>Couldn’t read {snapshot.failures.length} {snapshot.failures.length === 1 ? 'location' : 'locations'}</summary>
+            <ul>{snapshot.failures.map(location => <li key={location}>{location}</li>)}</ul>
+          </details>}
+        </div>
+      </Tabs.Panel>
+      <Tabs.Panel value="github">
+        <GitHubProjects projects={githubProjects} loading={remoteLoading} error={remoteError} cloned={cloned}
+          hasFolder={folders.length > 0} busy={busy} refresh={() => void loadGitHub()}
+          requestClone={project => setRequested({ project })} openFolders={openFolders} />
+      </Tabs.Panel>
+    </Tabs.Root>
   </>;
 }

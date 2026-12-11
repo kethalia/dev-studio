@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { terminalEnvironment } = require('./zsh.cjs');
-const { cloneTarget, pullBlocker } = require('../core/repos.cjs');
+const { cloneTarget, githubProjectName, pullBlocker } = require('../core/repos.cjs');
 
 const exec = promisify(execFile);
 const ignoredDirectories = new Set(['node_modules', 'vendor', 'dist', 'build']);
@@ -46,7 +46,7 @@ async function discover(folders, { allowMissing } = {}) {
   const failures = new Set();
   const visited = new Set();
 
-  async function walk(directory, folder, physicalPath) {
+  async function walk(directory, folder, physicalPath, recurse = true) {
     if (visited.has(physicalPath)) return;
     let entries;
     try {
@@ -55,18 +55,26 @@ async function discover(folders, { allowMissing } = {}) {
       failures.add(directory);
       return;
     }
-    visited.add(physicalPath);
     if (entries.some(entry => entry.name === '.git' && (entry.isFile() || entry.isDirectory()))) {
+      visited.add(physicalPath);
       try {
-        repos.push({ ...await status(directory), folder });
+        const repo = await status(directory);
+        const output = await git(directory, 'remote', '-v').catch(() => '');
+        const remotes = output.split('\n').map(line => line.match(/^([^\t]+)\t(.+) \(fetch\)$/)).filter(Boolean);
+        const primary = remotes.find(([, name]) => name === 'origin') ??
+          remotes.find(([, name]) => name === repo.remote) ?? (remotes.length === 1 ? remotes[0] : null);
+        const githubId = primary ? githubProjectName(primary[2]) : null;
+        repos.push({ ...repo, folder, githubId });
       } catch {
         failures.add(directory);
       }
       return;
     }
+    if (!recurse) return;
+    visited.add(physicalPath);
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith('.') && !ignoredDirectories.has(entry.name)) {
-        await walk(path.join(directory, entry.name), folder, path.join(physicalPath, entry.name));
+      if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) {
+        await walk(path.join(directory, entry.name), folder, path.join(physicalPath, entry.name), !entry.name.startsWith('.'));
       }
     }
   }
@@ -98,7 +106,7 @@ async function sync(directory, operation) {
   return { state: 'done', message: 'Pulled', repo: await status(directory) };
 }
 
-async function clone(root, input) {
+async function clone(root, input, { githubCli = false } = {}) {
   const { remote, directory } = cloneTarget(input);
   await fs.mkdir(root, { recursive: true });
   const absoluteRoot = await fs.realpath(root);
@@ -116,7 +124,8 @@ async function clone(root, input) {
   // Reserve the destination so existing repositories are never reused.
   await fs.mkdir(target);
   try {
-    await git(parent, '-c', 'protocol.file.allow=never', '-c', 'protocol.ext.allow=never', 'clone', '--', remote, target);
+    const credentials = githubCli ? ['--config', 'credential.https://github.com.helper=!gh auth git-credential'] : [];
+    await git(parent, '-c', 'protocol.file.allow=never', '-c', 'protocol.ext.allow=never', 'clone', ...credentials, '--', remote, target);
   } catch (error) {
     await fs.rmdir(target).catch(() => {});
     throw error;

@@ -8,6 +8,9 @@ function listen(channel, callback) {
 
 contextBridge.exposeInMainWorld('studio', {
   scan: () => ipcRenderer.invoke('repositories:scan'),
+  githubProjects: () => ipcRenderer.invoke('repositories:github'),
+  projectStorage: () => ipcRenderer.invoke('repositories:storage'),
+  cloneGitHub: (id, folder) => ipcRenderer.invoke('repositories:cloneGitHub', id, folder),
   clone: (url, folder) => ipcRenderer.invoke('repositories:clone', url, folder),
   projectFolders: {
     add: () => ipcRenderer.invoke('repositories:addFolder'),

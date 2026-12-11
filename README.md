@@ -10,7 +10,7 @@ Install Node.js and Git, then run `npm ci` and `npm start` from the workspace ro
 
 ## Desktop features
 
-- **Projects** groups GitLab projects by what needs attention. Add a project from its GitLab clone link, check for changes, or download updates for one or more projects. New clones use the GitLab namespace under `~/Projects`. Downloads fast-forward clean tracking branches and report why other projects were skipped.
+- **Projects** groups local Git repositories by what needs attention. Add a project from its GitLab clone link, check for changes, or download updates for one or more projects. Use **Settings → Project folders** to scan multiple folders and choose the default for new clones. Dev Studio starts with `~/Projects`. New clones preserve the GitLab namespace inside the folder selected in the clone dialog. Downloads fast-forward clean tracking branches and report why other projects were skipped.
 - Turn on **Notify me** for individual projects. Dev Studio checks them every three minutes while it runs, including from the macOS menu bar.
 - **Tools** shows locally installed tools and update availability. **Apps** covers VS Code and iTerm2. The version picker shows Homebrew upgrades and version-specific publisher releases when available.
 - **Node.js** lists published Apple-silicon releases by major, minor, and patch. Install versions through nvm and choose the default for new terminals. Version shortcuts are under the advanced controls.

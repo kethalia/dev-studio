@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Button } from '@base-ui/react/button';
 import { Bell, Folders, GitBranch, Laptop, LayoutGrid, Settings, SquareTerminal, Terminal, Wrench } from 'lucide-react';
 import { AppearanceSettings } from './appearance/settings.jsx';
+import { ProjectFolderSettings } from './projects/settings.jsx';
 import { ProjectsScreen } from './projects/screen.jsx';
 import { NodeScreen } from './node/screen.jsx';
 import { ShellScreen } from './shell/screen.jsx';
@@ -14,7 +15,7 @@ const navGroups = [
   [['settings', 'Settings', Settings]]
 ];
 
-function Sidebar({ page, navigate, updates, root }) {
+function Sidebar({ page, navigate, updates }) {
   return <aside className="sidebar">
     <div className="brand"><span className="brand-mark"><SquareTerminal size={18} aria-hidden="true" /></span> Dev Studio</div>
     <nav aria-label="Workspace">
@@ -26,7 +27,7 @@ function Sidebar({ page, navigate, updates, root }) {
         </Button>)}
       </div>)}
     </nav>
-    <div className="location" title={root || 'Projects folder'}><Laptop size={14} aria-hidden="true" />On this Mac</div>
+    <div className="location"><Laptop size={14} aria-hidden="true" />On this Mac</div>
   </aside>;
 }
 
@@ -42,13 +43,13 @@ function App({ api }) {
   }
 
   return <>
-    <Sidebar page={page} navigate={navigate} updates={updates} root={snapshot?.root} />
+    <Sidebar page={page} navigate={navigate} updates={updates} />
     <main>
       <section id="repositories" className="pane" aria-labelledby="repo-title" hidden={page !== 'repositories'}>
-        <ProjectsScreen api={api} onSnapshot={setSnapshot} filter={filter} />
+        <ProjectsScreen api={api} onSnapshot={setSnapshot} filter={filter} openFolders={() => navigate('settings')} />
       </section>
       <SoftwareScreens api={api} page={page} projects={snapshot?.repos ?? []} navigate={navigate}
-        openProject={name => { navigate('repositories'); setFilter({ name }); }} setUpdateCount={setUpdates} />
+        openProject={directory => { navigate('repositories'); setFilter({ directory }); }} setUpdateCount={setUpdates} />
       <section id="node" className="pane" aria-labelledby="node-title" hidden={page !== 'node'}>
         <NodeScreen active={page === 'node'} api={api} />
       </section>
@@ -56,6 +57,8 @@ function App({ api }) {
         <ShellScreen active={page === 'shell'} api={api} />
       </section>
       <section id="settings" className="pane" aria-labelledby="settings-title" hidden={page !== 'settings'}>
+        <header className="page-heading"><div><h1 id="settings-title">Settings</h1></div></header>
+        <ProjectFolderSettings api={api.projectFolders} snapshot={snapshot} />
         <AppearanceSettings api={api.appearance} />
       </section>
     </main>

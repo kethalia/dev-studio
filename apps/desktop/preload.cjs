@@ -8,7 +8,12 @@ function listen(channel, callback) {
 
 contextBridge.exposeInMainWorld('studio', {
   scan: () => ipcRenderer.invoke('repositories:scan'),
-  clone: url => ipcRenderer.invoke('repositories:clone', url),
+  clone: (url, folder) => ipcRenderer.invoke('repositories:clone', url, folder),
+  projectFolders: {
+    add: () => ipcRenderer.invoke('repositories:addFolder'),
+    remove: folder => ipcRenderer.invoke('repositories:removeFolder', folder),
+    setDefault: folder => ipcRenderer.invoke('repositories:setDefaultFolder', folder)
+  },
   operate: (operation, directories) => ipcRenderer.invoke('repositories:operate', operation, directories),
   subscribe: (directory, enabled) => ipcRenderer.invoke('repositories:subscribe', directory, enabled),
   nvm: {

@@ -167,7 +167,7 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
         <section><h2>Projects</h2><div id="repo-updates">
           {repoUpdates.map(repo => <UpdateRow key={repo.directory} label={repo.name}
             detail={repo.checkFailed ? 'The last online check failed.' : repo.behind + (repo.behind === 1 ? ' change to review.' : ' changes to review.')}
-            action="View project" open={() => openProject(repo.name)} />)}
+            action="View project" open={() => openProject(repo.directory)} />)}
           {!repoUpdates.length && <p>No new project changes found.</p>}
         </div></section>
         <section><h2>Tools and apps</h2><div id="software-updates">

@@ -29,10 +29,19 @@ function releaseStatus(installedVersion, manifest) {
 }
 
 async function checkRelease(url, installedVersion, request = fetch) {
-  const response = await request(httpsUrl(url), {
-    signal: AbortSignal.timeout(10_000), redirect: 'error',
-    headers: { Accept: 'application/json' }
-  });
+  const signal = AbortSignal.timeout(10_000);
+  let current = httpsUrl(url);
+  let response;
+  for (let hop = 0; hop <= 5; hop++) {
+    response = await request(current, {
+      signal, redirect: 'manual', headers: { Accept: 'application/json' }
+    });
+    if (![301, 302, 303, 307, 308].includes(response.status)) break;
+    const location = response.headers.get('location');
+    await response.body?.cancel();
+    if (!location || hop === 5) throw new Error('The release feed could not be redirected.');
+    current = httpsUrl(new URL(location, current).href);
+  }
   if (!response.ok || !response.body) throw new Error('The release feed could not be read.');
   let size = 0;
   const bytes = [];

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Input } from '@base-ui/react/input';
 import { Button } from '@base-ui/react/button';
 import { FolderPlus } from 'lucide-react';
 import { Action, cleanError } from '../ui.jsx';
@@ -6,7 +7,18 @@ import { Action, cleanError } from '../ui.jsx';
 export function ProjectFolderSettings({ api, snapshot }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [interval, setIntervalDraft] = useState(null);
   const folders = snapshot?.folders ?? [];
+  const savedInterval = snapshot?.localRefreshMinutes;
+  const displayedInterval = interval ?? savedInterval ?? '';
+
+  function saveInterval(event) {
+    event.preventDefault();
+    void change(async () => {
+      await api.setLocalRefreshMinutes(Number(displayedInterval));
+      setIntervalDraft(null);
+    });
+  }
 
   async function change(action) {
     setBusy(true);
@@ -40,6 +52,20 @@ export function ProjectFolderSettings({ api, snapshot }) {
     </ul>}
     {snapshot && !folders.length && <p>Add a folder to start finding projects.</p>}
     <Action icon={FolderPlus} disabled={busy || !snapshot} onClick={() => void change(() => api.add())}>Add folder</Action>
+    <form className="appearance-section project-refresh-settings" onSubmit={saveInterval}>
+      <div>
+        <h3 id="local-refresh-title">Local status checks</h3>
+        <p id="local-refresh-help">Dev Studio checks all projects together while its window is visible.</p>
+      </div>
+      <div className="controls wrapped">
+        <label htmlFor="local-refresh-minutes">Check every</label>
+        <Input id="local-refresh-minutes" type="number" min={1} max={60} step={1} required
+          disabled={busy || !snapshot} value={displayedInterval} onValueChange={setIntervalDraft}
+          aria-describedby="local-refresh-help local-refresh-unit" />
+        <span id="local-refresh-unit">minutes</span>
+        <Button type="submit" disabled={busy || savedInterval === undefined || Number(displayedInterval) === savedInterval}>Save</Button>
+      </div>
+    </form>
     <output className="appearance-message" aria-live="polite">{notice}</output>
   </section>;
 }

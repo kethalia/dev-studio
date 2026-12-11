@@ -2,11 +2,19 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
+function validRefreshInterval(minutes) {
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 60;
+}
+
 async function loadProjectFolders(file, initialFolder) {
   function normalize(value) {
     const folders = [...new Set(value.folders.filter(folder => typeof folder === 'string' &&
       path.isAbsolute(folder) && !folder.includes('\0')).map(folder => path.resolve(folder)))];
-    return { folders, defaultFolder: folders.includes(value.defaultFolder) ? value.defaultFolder : folders[0] ?? null };
+    return {
+      folders,
+      defaultFolder: folders.includes(value.defaultFolder) ? value.defaultFolder : folders[0] ?? null,
+      localRefreshMinutes: validRefreshInterval(value.localRefreshMinutes) ? value.localRefreshMinutes : 1
+    };
   }
 
   let saved;
@@ -15,7 +23,7 @@ async function loadProjectFolders(file, initialFolder) {
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
   }
-  let settings = normalize(Array.isArray(saved?.folders) ? saved : { folders: [initialFolder] });
+  let settings = normalize({ ...saved, folders: Array.isArray(saved?.folders) ? saved.folders : [initialFolder] });
 
   return {
     read: () => ({ ...settings, folders: [...settings.folders] }),
@@ -35,6 +43,10 @@ async function loadProjectFolders(file, initialFolder) {
     async setDefault(folder) {
       requireFolder(folder);
       await save({ ...settings, defaultFolder: folder });
+    },
+    async setLocalRefreshMinutes(minutes) {
+      if (!validRefreshInterval(minutes)) throw new Error('Enter a whole number from 1 to 60 minutes.');
+      await save({ ...settings, localRefreshMinutes: minutes });
     }
   };
 

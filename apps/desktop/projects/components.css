@@ -110,3 +110,6 @@
   cursor: pointer;
 }
 .clone-folder-option[data-highlighted] { background: var(--hover); }
+
+.project-refresh-settings { margin-top: 16px; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: 0; }
+.project-refresh-settings .controls input { flex: 0 0 5rem; }

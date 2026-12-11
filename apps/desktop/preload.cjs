@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('studio', {
   projectFolders: {
     add: () => ipcRenderer.invoke('repositories:addFolder'),
     remove: folder => ipcRenderer.invoke('repositories:removeFolder', folder),
-    setDefault: folder => ipcRenderer.invoke('repositories:setDefaultFolder', folder)
+    setDefault: folder => ipcRenderer.invoke('repositories:setDefaultFolder', folder),
+    setLocalRefreshMinutes: minutes => ipcRenderer.invoke('repositories:setLocalRefreshMinutes', minutes)
   },
   operate: (operation, directories) => ipcRenderer.invoke('repositories:operate', operation, directories),
   subscribe: (directory, enabled) => ipcRenderer.invoke('repositories:subscribe', directory, enabled),

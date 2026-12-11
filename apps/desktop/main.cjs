@@ -73,13 +73,15 @@ async function operate(directory, operation) {
   }
 }
 
-async function poll() {
+async function pollRemote() {
   if (polling || subscriptions.size === 0) return;
   polling = true;
   try {
     await serialize(async () => {
-      for (const repo of scan.repos.filter(item => subscriptions.has(item.directory))) {
+      for (const [index, repo] of scan.repos.entries()) {
+        if (!subscriptions.has(repo.directory)) continue;
         const { repo: updated } = await operate(repo.directory, 'fetch');
+        if (updated) scan.repos[index] = { ...repo, ...updated };
         if (!updated?.behind) {
           if (updated) notified.delete(repo.directory);
           continue;
@@ -93,11 +95,42 @@ async function poll() {
           notified.set(repo.directory, key);
         }
       }
-      await refresh();
+      publish();
     });
   } finally {
     polling = false;
   }
+}
+
+function canPollLocally() {
+  return window && !window.isDestroyed() && window.isVisible() && !window.isMinimized();
+}
+
+let localRefreshPending = false;
+function pollLocal() {
+  if (!canPollLocally() || localRefreshPending) return;
+  localRefreshPending = true;
+  void serialize(async () => {
+    let checked = false;
+    for (const [index, repo] of scan.repos.entries()) {
+      if (!canPollLocally()) break;
+      checked = true;
+      const updated = await git.status(repo.directory).catch(() => null);
+      if (updated) scan.repos[index] = { ...repo, ...updated };
+    }
+    if (checked) publish();
+  }).catch(console.error).finally(() => { localRefreshPending = false; });
+}
+
+function pauseLocalPolling() {
+  clearInterval(localTimer);
+  localTimer = undefined;
+}
+
+function resumeLocalPolling(checkNow = true) {
+  if (localTimer || !canPollLocally()) return;
+  localTimer = setInterval(pollLocal, projectFolders.read().localRefreshMinutes * 60_000);
+  if (checkNow) pollLocal();
 }
 
 function createWindow() {
@@ -112,7 +145,15 @@ function createWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
-  window.on('closed', () => { window = null; });
+  window.on('hide', pauseLocalPolling);
+  window.on('minimize', pauseLocalPolling);
+  for (const event of ['show', 'restore', 'focus']) {
+    window.on(event, () => resumeLocalPolling());
+  }
+  window.on('closed', () => {
+    pauseLocalPolling();
+    window = null;
+  });
   void window.loadFile(path.join(__dirname, 'index.html'));
 }
 
@@ -138,6 +179,12 @@ ipcMain.handle('repositories:setDefaultFolder', (_event, folder) => serialize(as
   await projectFolders.setDefault(folder);
   publish();
   return snapshot();
+}));
+ipcMain.handle('repositories:setLocalRefreshMinutes', (_event, minutes) => serialize(async () => {
+  await projectFolders.setLocalRefreshMinutes(minutes);
+  pauseLocalPolling();
+  resumeLocalPolling(false);
+  publish();
 }));
 ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(async () => {
   if (typeof input !== 'string' || input.length > 2048) throw new Error('Invalid clone URL.');
@@ -203,28 +250,18 @@ app.whenReady().then(async () => {
     tray.setToolTip('Dev Studio');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open Dev Studio', click: createWindow },
-      { label: 'Check subscribed repos', click: () => void poll().catch(console.error) },
+      { label: 'Check subscribed repos', click: () => void pollRemote().catch(console.error) },
       { role: 'quit' }
     ]));
   }
   await serialize(refresh);
-  void poll().catch(console.error);
-  timer = setInterval(() => void poll().catch(console.error), 180_000);
-  let localRefreshPending = false;
-  localTimer = setInterval(() => {
-    if (!window || localRefreshPending) return;
-    localRefreshPending = true;
-    void serialize(async () => {
-      for (const [index, repo] of scan.repos.entries()) {
-        scan.repos[index] = await git.status(repo.directory).then(status => ({ ...repo, ...status })).catch(() => repo);
-      }
-      publish();
-    }).catch(console.error).finally(() => { localRefreshPending = false; });
-  }, 15_000);
+  void pollRemote().catch(console.error);
+  timer = setInterval(() => void pollRemote().catch(console.error), 180_000);
+  resumeLocalPolling(false);
 }).catch(error => {
   console.error(error);
   app.quit();
 });
 app.on('activate', createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { clearInterval(timer); clearInterval(localTimer); });
+app.on('before-quit', () => { clearInterval(timer); pauseLocalPolling(); });

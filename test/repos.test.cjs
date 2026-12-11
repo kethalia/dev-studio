@@ -66,7 +66,7 @@ test('discovers clones, fetches without moving HEAD, and only pulls clean fast-f
   assert.equal(git(local, 'rev-parse', 'HEAD'), localOnly);
 });
 
-test('saves project folders and the clone default across restarts', async t => {
+test('saves project folders, the clone default, and local refresh timing across restarts', async t => {
   const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-folders-')));
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
   const file = path.join(temp, 'project-folders.json');
@@ -76,19 +76,25 @@ test('saves project folders and the clone default across restarts', async t => {
   await fs.mkdir(work);
   await fs.symlink(work, shortcut);
 
+  assert.equal((await loadProjectFolders(file, initial)).read().localRefreshMinutes, 1);
+  await fs.writeFile(file, JSON.stringify({ folders: [initial], defaultFolder: initial }));
   const preferences = await loadProjectFolders(file, initial);
-  assert.deepEqual(preferences.read(), { folders: [initial], defaultFolder: initial });
+  assert.deepEqual(preferences.read(), { folders: [initial], defaultFolder: initial, localRefreshMinutes: 1 });
+  for (const invalid of [0, 61, 1.5, '5']) {
+    await assert.rejects(preferences.setLocalRefreshMinutes(invalid), /whole number/);
+  }
+  await preferences.setLocalRefreshMinutes(5);
   await preferences.add(shortcut);
   await assert.rejects(preferences.add(work), /already on your list/);
   await assert.rejects(preferences.setDefault(temp), /no longer on your list/);
   await preferences.setDefault(work);
   const reopened = await loadProjectFolders(file, initial);
-  assert.deepEqual(reopened.read(), { folders: [initial, work], defaultFolder: work });
+  assert.deepEqual(reopened.read(), { folders: [initial, work], defaultFolder: work, localRefreshMinutes: 5 });
   await reopened.remove(work);
-  assert.deepEqual(reopened.read(), { folders: [initial], defaultFolder: initial });
+  assert.deepEqual(reopened.read(), { folders: [initial], defaultFolder: initial, localRefreshMinutes: 5 });
   assert.equal((await fs.stat(work)).isDirectory(), true);
   await reopened.remove(initial);
-  assert.deepEqual((await loadProjectFolders(file, initial)).read(), { folders: [], defaultFolder: null });
+  assert.deepEqual((await loadProjectFolders(file, initial)).read(), { folders: [], defaultFolder: null, localRefreshMinutes: 5 });
 });
 
 test('scans multiple folders once per repository and reports unavailable folders', async t => {

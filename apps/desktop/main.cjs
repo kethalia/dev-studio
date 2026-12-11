@@ -1,14 +1,16 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
+const { loadProjectFolders } = require('./projects/folders.cjs');
 const { loadAppearance } = require('./appearance/store.cjs');
 
 const { registerSoftware } = require('./software-main.cjs');
 const { registerLocalFeatures } = require('./local-features.cjs');
 
-const root = path.join(app.getPath('home'), 'Projects');
+const initialFolder = path.join(app.getPath('home'), 'Projects');
+let projectFolders;
 let window;
 const software = registerSoftware(status => {
   if (window && !window.isDestroyed()) window.webContents.send('software:changed', status);
@@ -37,9 +39,11 @@ function serialize(action) {
 
 function snapshot() {
   return {
-    root, failures: scan.failures,
+    ...projectFolders.read(), failures: scan.failures,
     repos: scan.repos.map(repo => ({
-      ...repo, name: path.relative(root, repo.directory), subscribed: subscriptions.has(repo.directory),
+      ...repo,
+      name: path.relative(repo.folder, repo.directory) || path.basename(repo.directory),
+      subscribed: subscriptions.has(repo.directory),
       lastCheck: lastCheck.get(repo.directory) ?? null, checkFailed: checkErrors.has(repo.directory)
     }))
   };
@@ -50,7 +54,7 @@ function publish() {
 }
 
 async function refresh() {
-  scan = await git.discover(root);
+  scan = await git.discover(projectFolders.read().folders, { allowMissing: initialFolder });
   publish();
   return snapshot();
 }
@@ -113,10 +117,36 @@ function createWindow() {
 }
 
 ipcMain.handle('repositories:scan', () => serialize(refresh));
-ipcMain.handle('repositories:clone', (_event, input) => serialize(async () => {
+ipcMain.handle('repositories:addFolder', async event => {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const choice = await dialog.showOpenDialog(owner, {
+    title: 'Add a project folder',
+    buttonLabel: 'Add Folder',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (choice.canceled) return;
+  return serialize(async () => {
+    await projectFolders.add(choice.filePaths[0]);
+    return refresh();
+  });
+});
+ipcMain.handle('repositories:removeFolder', (_event, folder) => serialize(async () => {
+  await projectFolders.remove(folder);
+  return refresh();
+}));
+ipcMain.handle('repositories:setDefaultFolder', (_event, folder) => serialize(async () => {
+  await projectFolders.setDefault(folder);
+  publish();
+  return snapshot();
+}));
+ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(async () => {
   if (typeof input !== 'string' || input.length > 2048) throw new Error('Invalid clone URL.');
+  if (!projectFolders.read().folders.includes(folder)) throw new Error('Choose a folder from your project folders.');
+  if (folder !== initialFolder && !(await fs.stat(folder).catch(() => null))?.isDirectory()) {
+    throw new Error('That project folder is unavailable. Reconnect it or choose another folder.');
+  }
   try {
-    await git.clone(root, input);
+    await git.clone(folder, input);
   } catch (error) {
     if (error.cmd) throw new Error('Clone failed. Check the URL and Git credentials.');
     if (error.code === 'EEXIST') throw new Error('That clone destination already exists.');
@@ -158,6 +188,7 @@ ipcMain.handle('appearance:write', async (_event, patch) => {
 app.whenReady().then(async () => {
   preferences = path.join(app.getPath('userData'), 'subscriptions.json');
   await fs.mkdir(path.dirname(preferences), { recursive: true });
+  projectFolders = await loadProjectFolders(path.join(app.getPath('userData'), 'project-folders.json'), initialFolder);
   appearance = await loadAppearance(path.join(app.getPath('userData'), 'appearance.json'));
   nativeTheme.themeSource = appearance.read().theme;
   const saved = await fs.readFile(preferences, 'utf8').then(JSON.parse).catch(() => []);
@@ -185,7 +216,7 @@ app.whenReady().then(async () => {
     localRefreshPending = true;
     void serialize(async () => {
       for (const [index, repo] of scan.repos.entries()) {
-        scan.repos[index] = await git.status(repo.directory).catch(() => repo);
+        scan.repos[index] = await git.status(repo.directory).then(status => ({ ...repo, ...status })).catch(() => repo);
       }
       publish();
     }).catch(console.error).finally(() => { localRefreshPending = false; });

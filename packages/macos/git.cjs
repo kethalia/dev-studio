@@ -48,33 +48,47 @@ async function status(directory) {
   };
 }
 
-async function discover(root) {
+async function discover(folders, { allowMissing } = {}) {
   const repos = [];
-  const failures = [];
-  async function walk(directory) {
+  const failures = new Set();
+  const visited = new Set();
+
+  async function walk(directory, folder, physicalPath) {
+    if (visited.has(physicalPath)) return;
     let entries;
     try {
       entries = await fs.readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      if (directory !== root || error.code !== 'ENOENT') failures.push(directory);
+    } catch {
+      failures.add(directory);
       return;
     }
+    visited.add(physicalPath);
     if (entries.some(entry => entry.name === '.git' && (entry.isFile() || entry.isDirectory()))) {
       try {
-        repos.push(await status(directory));
+        repos.push({ ...await status(directory), folder });
       } catch {
-        failures.push(directory);
+        failures.add(directory);
       }
       return;
     }
     for (const entry of entries) {
       if (entry.isDirectory() && !entry.name.startsWith('.') && !ignoredDirectories.has(entry.name)) {
-        await walk(path.join(directory, entry.name));
+        await walk(path.join(directory, entry.name), folder, path.join(physicalPath, entry.name));
       }
     }
   }
-  await walk(root);
-  return { repos: repos.sort((a, b) => a.directory.localeCompare(b.directory)), failures };
+
+  for (const folder of folders) {
+    let physicalPath;
+    try {
+      physicalPath = await fs.realpath(folder);
+    } catch (error) {
+      if (folder !== allowMissing || error.code !== 'ENOENT') failures.add(folder);
+      continue;
+    }
+    await walk(folder, folder, physicalPath);
+  }
+  return { repos: repos.sort((a, b) => a.directory.localeCompare(b.directory)), failures: [...failures] };
 }
 
 async function sync(directory, operation) {

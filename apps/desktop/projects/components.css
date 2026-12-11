@@ -62,3 +62,51 @@
 .project-dialog input { width: 100%; }
 .project-dialog output { margin-top: 8px; }
 .project-dialog svg, .with-icon > svg { flex: none; }
+.project-folder-settings { margin-bottom: 16px; }
+.project-folder-settings > button { margin-top: 14px; }
+.project-folder-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.project-folder-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.project-folder-path { min-width: 0; overflow-wrap: anywhere; }
+.project-folder-path > small { display: block; margin-top: 3px; }
+.project-folder-link { display: block; margin-top: 9px; }
+.project-scan-failures { color: var(--muted); overflow-wrap: anywhere; }
+.project-scan-failures summary { cursor: pointer; }
+.clone-folder-trigger {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.clone-folder-trigger > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.clone-folder-positioner { z-index: 22; }
+.clone-folder-popup {
+  width: var(--anchor-width);
+  max-height: min(230px, var(--available-height));
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 24px var(--dialog-shadow);
+}
+.clone-folder-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.clone-folder-option[data-highlighted] { background: var(--hover); }

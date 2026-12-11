@@ -59,9 +59,7 @@ export function AppearanceSettings({ api }) {
     }
   }
 
-  return <>
-    <header className="page-heading"><div><h1 id="settings-title">Settings</h1></div></header>
-    <section className="appearance-panel" aria-labelledby="appearance-title">
+  return <section className="appearance-panel" aria-labelledby="appearance-title">
       <h2 id="appearance-title">Appearance</h2>
       <div className="appearance-section">
         <div><h3 id="theme-heading">Theme</h3><p>System follows your Mac’s appearance.</p></div>
@@ -85,6 +83,5 @@ export function AppearanceSettings({ api }) {
         </ToggleGroup>
       </div>
       <output className="appearance-message" aria-live="polite">{notice}</output>
-    </section>
-  </>;
+    </section>;
 }

@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { loadProjectFolders } = require('../apps/desktop/projects/folders.cjs');
 const { cloneTarget } = require('../packages/core/repos.cjs');
 const { discover, status, sync } = require('../packages/macos/git.cjs');
 
@@ -40,7 +41,7 @@ test('discovers clones, fetches without moving HEAD, and only pulls clean fast-f
   const initial = commit(source, 'Initial');
   git(source, 'push', bare, 'main');
   git(projects, 'clone', bare, local);
-  assert.deepEqual((await discover(projects)).repos.map(repo => repo.directory), [local]);
+  assert.deepEqual((await discover([projects])).repos.map(repo => repo.directory), [local]);
   assert.equal((await status(local)).upstream, 'origin/main');
 
   await fs.writeFile(path.join(source, 'source.txt'), 'second');
@@ -63,4 +64,52 @@ test('discovers clones, fetches without moving HEAD, and only pulls clean fast-f
   git(source, 'push', bare, 'main');
   assert.equal((await sync(local, 'pull')).message, 'Branch has diverged');
   assert.equal(git(local, 'rev-parse', 'HEAD'), localOnly);
+});
+
+test('saves project folders and the clone default across restarts', async t => {
+  const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-folders-')));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const file = path.join(temp, 'project-folders.json');
+  const initial = path.join(temp, 'Projects');
+  const work = path.join(temp, 'Work');
+  const shortcut = path.join(temp, 'Shortcut');
+  await fs.mkdir(work);
+  await fs.symlink(work, shortcut);
+
+  const preferences = await loadProjectFolders(file, initial);
+  assert.deepEqual(preferences.read(), { folders: [initial], defaultFolder: initial });
+  await preferences.add(shortcut);
+  await assert.rejects(preferences.add(work), /already on your list/);
+  await assert.rejects(preferences.setDefault(temp), /no longer on your list/);
+  await preferences.setDefault(work);
+  const reopened = await loadProjectFolders(file, initial);
+  assert.deepEqual(reopened.read(), { folders: [initial, work], defaultFolder: work });
+  await reopened.remove(work);
+  assert.deepEqual(reopened.read(), { folders: [initial], defaultFolder: initial });
+  assert.equal((await fs.stat(work)).isDirectory(), true);
+  await reopened.remove(initial);
+  assert.deepEqual((await loadProjectFolders(file, initial)).read(), { folders: [], defaultFolder: null });
+});
+
+test('scans multiple folders once per repository and reports unavailable folders', async t => {
+  const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-discovery-')));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const personal = path.join(temp, 'Personal');
+  const namespace = path.join(personal, 'team');
+  const personalRepo = path.join(namespace, 'project');
+  const work = path.join(temp, 'Work');
+  const workRepo = path.join(work, 'team', 'project');
+  const missing = path.join(temp, 'Unavailable');
+  const initial = path.join(temp, 'Projects');
+  await fs.mkdir(personalRepo, { recursive: true });
+  await fs.mkdir(workRepo, { recursive: true });
+  for (const repo of [personalRepo, workRepo]) git(repo, 'init', '--initial-branch=main');
+
+  const result = await discover([personal, namespace, work, missing, initial], { allowMissing: initial });
+  assert.deepEqual(result.repos.map(({ directory, folder }) => [directory, folder]), [
+    [personalRepo, personal], [workRepo, work]
+  ]);
+  assert.deepEqual(result.failures, [missing]);
+  const rootRepo = await discover([workRepo]);
+  assert.equal(rootRepo.repos[0].folder, workRepo);
 });

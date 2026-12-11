@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { Input } from '@base-ui/react/input';
-import { ArrowDownToLine, Plus, RefreshCw, Search } from 'lucide-react';
+import { Select } from '@base-ui/react/select';
+import { ArrowDownToLine, Check, ChevronDown, Plus, RefreshCw, Search } from 'lucide-react';
 import { Action, cleanError, DialogFrame, TickBox } from '../ui.jsx';
 
 const resultLabels = {
@@ -32,9 +33,11 @@ function needsAttention(repo) {
   return repo.behind || repo.ahead || repo.dirty || repo.inProgress || repo.checkFailed || !repo.trackingAvailable;
 }
 
-function AddProject({ busy, clone }) {
+function AddProject({ busy, clone, folders, defaultFolder }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
+  const [folder, setFolder] = useState(null);
+  const destination = folders.includes(folder) ? folder : defaultFolder ?? null;
   const [message, setMessage] = useState('');
   const inputRef = useRef(null);
 
@@ -44,15 +47,18 @@ function AddProject({ busy, clone }) {
       return;
     }
     setOpen(next);
-    if (next) setMessage('');
+    if (next) {
+      setFolder(null);
+      setMessage('');
+    }
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !destination) return;
     setMessage('Adding the project…');
     try {
-      await clone(url);
+      await clone(url, destination);
       setMessage('');
       setUrl('');
       setOpen(false);
@@ -62,33 +68,52 @@ function AddProject({ busy, clone }) {
   }
 
   return <Dialog.Root open={open} onOpenChange={changeOpen}>
-    <Dialog.Trigger id="clone-open" disabled={busy} className="primary with-icon">
+    <Dialog.Trigger id="clone-open" disabled={busy || !folders.length} className="primary with-icon">
       <Plus size={16} aria-hidden="true" /> Add a project
     </Dialog.Trigger>
     <DialogFrame id="clone-dialog" title="Add a GitLab project" busy={busy} initialFocus={inputRef}
-      description="Copy the clone link from GitLab. Dev Studio puts the project in its group’s folder under ~/Projects.">
+      description="Copy the clone link from GitLab. Dev Studio will recreate the project’s group folders inside the location you choose.">
       <form onSubmit={submit}>
         <label className="project-field" htmlFor="clone-url">GitLab clone link</label>
         <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
           placeholder="git@gitlab.com:group/project.git" required maxLength={2048} readOnly={busy} />
+        <Select.Root items={folders} value={destination} onValueChange={setFolder} disabled={busy}>
+          <Select.Label className="project-field">Save in</Select.Label>
+          <Select.Trigger className="clone-folder-trigger">
+            <Select.Value /><Select.Icon><ChevronDown size={16} aria-hidden="true" /></Select.Icon>
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Positioner alignItemWithTrigger={false} sideOffset={4} className="clone-folder-positioner">
+              <Select.Popup className="clone-folder-popup">
+                <Select.List>
+                  {folders.map(location => <Select.Item key={location} value={location} className="clone-folder-option">
+                    <Select.ItemText>{location}</Select.ItemText>
+                    <Select.ItemIndicator><Check size={14} aria-hidden="true" /></Select.ItemIndicator>
+                  </Select.Item>)}
+                </Select.List>
+              </Select.Popup>
+            </Select.Positioner>
+          </Select.Portal>
+        </Select.Root>
         <output id="clone-error" aria-live="polite">{message}</output>
         <div className="controls dialog-actions">
           <Dialog.Close id="clone-close" disabled={busy}>Cancel</Dialog.Close>
-          <Button type="submit" className="primary" disabled={busy}>Add project</Button>
+          <Button type="submit" className="primary" disabled={busy || !destination}>Add project</Button>
         </div>
       </form>
     </DialogFrame>
   </Dialog.Root>;
 }
 
-function ProjectRow({ repo, selected, busy, onSelect, onWatch }) {
+function ProjectRow({ repo, selected, busy, showFolder, onSelect, onWatch }) {
   const parts = repo.name.split('/');
   const title = parts.pop();
   const checkedAt = repo.lastCheck ? new Date(repo.lastCheck) : null;
   const branch = repo.branch === '(detached)' ? 'No branch selected' : repo.branch;
   return <div className={'project-row' + (selected ? ' selected' : '')}>
-    <TickBox aria-label={'Select ' + repo.name} checked={selected} onCheckedChange={onSelect} />
-    <div><strong>{title}</strong><small>{[parts.join('/'), branch].filter(Boolean).join(' / ')}</small></div>
+    <TickBox aria-label={'Select ' + (showFolder ? repo.directory : repo.name)} checked={selected} onCheckedChange={onSelect} />
+    <div><strong>{title}</strong><small>{[parts.join('/'), branch].filter(Boolean).join(' / ')}</small>
+      {showFolder && <small>{repo.folder}</small>}</div>
     <div className={'project-status' + (needsAttention(repo) ? ' attention' : '')}>
       <span>{status(repo)}</span>
       {repo.checkFailed && Boolean(repo.behind) && <small>Latest online check failed</small>}
@@ -96,13 +121,13 @@ function ProjectRow({ repo, selected, busy, onSelect, onWatch }) {
     <small className="project-check" title={checkedAt ? 'Last check: ' + checkedAt.toLocaleString() : 'No successful online check yet'}>
       {checkedAt ? checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Never'}
     </small>
-    <TickBox className="project-watch" aria-label={'Notify me about ' + repo.name} disabled={busy || !repo.remote}
+    <TickBox className="project-watch" aria-label={'Notify me about ' + (showFolder ? repo.directory : repo.name)} disabled={busy || !repo.remote}
       checked={repo.subscribed} onCheckedChange={onWatch}
       title={repo.remote ? 'Check for new online changes while Dev Studio runs' : 'Link an online branch to use notifications'} />
   </div>;
 }
 
-export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
+export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = null }) {
   const [snapshot, setSnapshot] = useState(sample);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(new Set());
@@ -111,7 +136,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
   const pending = useRef(!sample);
   const search = useRef(null);
   const repos = snapshot?.repos ?? [];
-  const visible = repos.filter(repo => (repo.name + ' ' + repo.branch).toLowerCase().includes(query.toLowerCase().trim()));
+  const folders = snapshot?.folders ?? [];
+  const searchText = query.trim().toLowerCase();
+  const linkedProject = filter?.directory === query ? filter.directory : null;
+  const visible = repos.filter(repo => linkedProject ? repo.directory === linkedProject :
+    [repo.name, repo.branch, repo.directory].some(value => value?.toLowerCase().includes(searchText)));
   const count = selected.size;
   const allVisibleSelected = visible.length > 0 && visible.every(repo => selected.has(repo.directory));
 
@@ -142,7 +171,7 @@ export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
 
   useEffect(() => {
     if (!filter) return;
-    setQuery(filter.name);
+    setQuery(filter.directory);
     search.current?.focus();
   }, [filter]);
 
@@ -188,19 +217,20 @@ export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
     void run(async () => {
       const results = await api.operate(operation, directories);
       return results.map(result => {
-        const name = repos.find(repo => repo.directory === result.directory)?.name ?? result.directory;
-        return name + ': ' + (resultLabels[result.message] ?? 'Could not complete the request. Check the connection and GitLab access.');
+        const name = (folders.length === 1 && repos.find(repo => repo.directory === result.directory)?.name) || result.directory;
+        return name + ': ' + (resultLabels[result.message] ?? 'Could not complete the request. Check your connection and access to the project.');
       }).join('\n');
-    }, operation === 'fetch' ? 'Checking GitLab…' : 'Downloading changes…');
+    }, operation === 'fetch' ? 'Checking online…' : 'Downloading changes…');
   }
 
   return <>
     <header className="page-heading">
-      <div><h1 id="repo-title">Projects</h1><p>Get the latest changes for your GitLab projects.</p></div>
+      <div><h1 id="repo-title">Projects</h1><p>See what’s changed in your Git projects.</p></div>
       <div className="controls">
         <Action id="refresh" icon={RefreshCw} disabled={busy} className="quiet"
-          onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Rescan folder</Action>
-        <AddProject busy={busy} clone={url => run(async () => { accept(await api.clone(url)); return 'Project added.'; }, '', false)} />
+          onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Rescan folders</Action>
+        <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder}
+          clone={(url, folder) => run(async () => { accept(await api.clone(url, folder)); return 'Project added.'; }, '', false)} />
       </div>
     </header>
     <div className="pulse" id="repo-pulse">
@@ -235,16 +265,22 @@ export function ProjectsScreen({ api, onSnapshot, filter, sample = null }) {
           ['Up to date', visible.filter(repo => !needsAttention(repo))]
         ].filter(([, group]) => group.length).map(([title, group]) => <section key={title} className="project-group">
           <h2>{title}</h2>
-          {group.map(repo => <ProjectRow key={repo.directory} repo={repo} busy={busy} selected={selected.has(repo.directory)}
+          {group.map(repo => <ProjectRow key={repo.directory} repo={repo} busy={busy} showFolder={folders.length > 1} selected={selected.has(repo.directory)}
             onSelect={checked => selectOne(repo.directory, checked)}
             onWatch={checked => void run(async () => {
               await api.subscribe(repo.directory, checked);
             }, 'Saving notification preference…')} />)}
         </section>)}
-        {!visible.length && <p className="empty">{!snapshot ? 'Looking for projects…' : query ?
-          'No projects match your search.' : 'Add a project from GitLab, or move an existing project into ~/Projects.'}</p>}
+        {!visible.length && <div className="empty"><p>{!snapshot ? 'Looking for projects…' : query ?
+          'No projects match your search.' : folders.length ?
+            'Add a project from GitLab or add a folder that already contains projects.' : 'Add a project folder to get started.'}</p>
+          {snapshot && !query && <Button className="project-folder-link" onClick={openFolders}>Manage project folders</Button>}
+        </div>}
       </div>
-      {Boolean(snapshot?.failures?.length) && <p className="empty">Could not read {snapshot.failures.length} project locations.</p>}
+      {Boolean(snapshot?.failures?.length) && <details className="empty project-scan-failures">
+        <summary>Couldn’t read {snapshot.failures.length} {snapshot.failures.length === 1 ? 'location' : 'locations'}</summary>
+        <ul>{snapshot.failures.map(location => <li key={location}>{location}</li>)}</ul>
+      </details>}
     </div>
   </>;
 }

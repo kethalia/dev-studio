@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, nativeIma
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
+const { listGitHubProjects } = require('../../packages/macos/github-projects.cjs');
+const { measureStorage } = require('../../packages/macos/project-storage.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
 const { loadProjectFolders } = require('./projects/folders.cjs');
 const { loadAppearance } = require('./appearance/store.cjs');
@@ -30,6 +32,9 @@ let subscriptions = new Set();
 const lastCheck = new Map();
 const checkErrors = new Set();
 const notified = new Map();
+let githubProjects = [];
+let githubRequest;
+let storageRequest;
 
 function serialize(action) {
   const task = queue.then(action);
@@ -157,6 +162,27 @@ function createWindow() {
   void window.loadFile(path.join(__dirname, 'index.html'));
 }
 
+ipcMain.handle('repositories:github', () => {
+  githubRequest ??= listGitHubProjects().then(projects => {
+    githubProjects = projects;
+    return projects;
+  }).finally(() => { githubRequest = undefined; });
+  return githubRequest;
+});
+ipcMain.handle('repositories:storage', () => {
+  const { defaultFolder } = projectFolders.read();
+  const directories = scan.repos.map(repo => repo.directory);
+  const key = JSON.stringify([defaultFolder, directories]);
+  if (storageRequest?.key === key) return storageRequest.result;
+  const previous = storageRequest;
+  const result = Promise.resolve(previous?.result).catch(() => {}).then(() =>
+    measureStorage(directories, defaultFolder, initialFolder)).finally(() => {
+    if (storageRequest?.result === result) storageRequest = undefined;
+  });
+  storageRequest = { key, result };
+  return result;
+});
+
 ipcMain.handle('repositories:scan', () => serialize(refresh));
 ipcMain.handle('repositories:addFolder', async event => {
   const owner = BrowserWindow.fromWebContents(event.sender);
@@ -186,20 +212,27 @@ ipcMain.handle('repositories:setLocalRefreshMinutes', (_event, minutes) => seria
   resumeLocalPolling(false);
   publish();
 }));
-ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(async () => {
+async function cloneProject(input, folder, options) {
   if (typeof input !== 'string' || input.length > 2048) throw new Error('Invalid clone URL.');
   if (!projectFolders.read().folders.includes(folder)) throw new Error('Choose a folder from your project folders.');
   if (folder !== initialFolder && !(await fs.stat(folder).catch(() => null))?.isDirectory()) {
     throw new Error('That project folder is unavailable. Reconnect it or choose another folder.');
   }
   try {
-    await git.clone(folder, input);
+    await git.clone(folder, input, options);
   } catch (error) {
     if (error.cmd) throw new Error('Clone failed. Check the URL and Git credentials.');
     if (error.code === 'EEXIST') throw new Error('That clone destination already exists.');
     throw error;
   }
   return refresh();
+}
+ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(() => cloneProject(input, folder)));
+ipcMain.handle('repositories:cloneGitHub', (_event, id, folder) => serialize(() => {
+  const project = githubProjects.find(project => project.id === id);
+  if (!project) throw new Error('Refresh your GitHub repositories and choose a project.');
+  if (scan.repos.some(repo => repo.githubId === id)) throw new Error('This project already has a local checkout.');
+  return cloneProject('https://github.com/' + project.name + '.git', folder, { githubCli: true });
 }));
 ipcMain.handle('repositories:operate', (_event, operation, directories) => serialize(async () => {
   if (!['fetch', 'pull'].includes(operation) || !Array.isArray(directories)) throw new Error('Invalid Git operation.');

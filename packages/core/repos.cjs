@@ -1,5 +1,8 @@
 const path = require('node:path');
 
+const cloneSegment = /^[a-z0-9_][a-z0-9_.-]*$|^\.[a-z0-9_-][a-z0-9_.-]*$/i;
+const githubName = /^[a-z0-9_][a-z0-9_.-]*\/[a-z0-9_.-]+$/i;
+
 function cloneTarget(input) {
   const remote = input.trim();
   let projectPath;
@@ -14,10 +17,34 @@ function cloneTarget(input) {
     projectPath = remote.match(/^[\w.-]+@[\w.-]+:([^\s]+)$/)?.[1];
   }
   const segments = projectPath?.replace(/\.git$/, '').split('/') ?? [];
-  if (segments.length < 2 || !segments.every(segment => /^[a-z0-9_][a-z0-9_.-]*$/i.test(segment))) {
-    throw new Error('Enter a clone URL with a GitLab namespace and project name.');
+  if (segments.length < 2 || !segments.every(segment => cloneSegment.test(segment) && segment.toLowerCase() !== '.git')) {
+    throw new Error('Enter a clone URL with an owner or group and project name.');
   }
   return { remote, directory: path.join(...segments) };
+}
+
+function githubProjectName(input) {
+  let projectPath = input.match(/^git@github\.com:(.+)$/i)?.[1];
+  if (!projectPath) {
+    let url;
+    try {
+      url = new URL(input);
+    } catch {
+      return null;
+    }
+    const host = url.hostname;
+    const github = host === 'github.com' && ['http:', 'https:', 'git:', 'ssh:'].includes(url.protocol);
+    const ssh = host === 'ssh.github.com' && url.protocol === 'ssh:';
+    if (!github && !ssh) return null;
+    projectPath = url.pathname.slice(1);
+  }
+  projectPath = projectPath.replace(/\/$/, '').replace(/\.git$/i, '');
+  return normalizeGitHubName(projectPath);
+}
+
+function normalizeGitHubName(name) {
+  return typeof name === 'string' && githubName.test(name) && name.split('/').every(segment =>
+    cloneSegment.test(segment) && segment.toLowerCase() !== '.git') ? name.toLowerCase() : null;
 }
 
 function pullBlocker(repo) {
@@ -28,4 +55,4 @@ function pullBlocker(repo) {
   return null;
 }
 
-module.exports = { cloneTarget, pullBlocker };
+module.exports = { cloneTarget, githubProjectName, normalizeGitHubName, pullBlocker };

@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { loadProjectFolders } = require('../apps/desktop/projects/folders.cjs');
-const { cloneTarget } = require('../packages/core/repos.cjs');
+const { cloneTarget, githubProjectName, normalizeGitHubName } = require('../packages/core/repos.cjs');
+const { measureStorage } = require('../packages/macos/project-storage.cjs');
 const { discover, status, sync } = require('../packages/macos/git.cjs');
 
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
@@ -116,6 +117,44 @@ test('scans multiple folders once per repository and reports unavailable folders
     [personalRepo, personal], [workRepo, work]
   ]);
   assert.deepEqual(result.failures, [missing]);
+  const hidden = path.join(work, 'team', '.github');
+  await fs.mkdir(hidden);
+  git(hidden, 'init', '--initial-branch=main');
+  git(hidden, 'remote', 'add', 'origin', 'git@github.com:Team/.github.git');
+  git(hidden, 'remote', 'add', 'upstream', 'https://github.com/Other/.github.git');
+  const workProjects = await discover([work]);
+  assert.equal(workProjects.repos.find(repo => repo.directory === hidden).githubId, 'team/.github');
   const rootRepo = await discover([workRepo]);
   assert.equal(rootRepo.repos[0].folder, workRepo);
+});
+
+test('matches GitHub URLs and catalog names for the same checkout', () => {
+  for (const address of ['https://GitHub.com/Team/Example.git', 'git@github.com:team/example',
+    'ssh://git@ssh.github.com:443/Team/Example.git']) {
+    assert.equal(githubProjectName(address), 'team/example');
+  }
+  assert.equal(githubProjectName('https://gitlab.com/team/example.git'), null);
+  assert.equal(githubProjectName('git@github.com:team/../example'), null);
+  assert.equal(githubProjectName('https://github.com/team/example.git.git'), 'team/example.git');
+  assert.equal(normalizeGitHubName('Team/Example.git'), 'team/example.git');
+  assert.equal(cloneTarget('https://github.com/team/.github.git').directory, path.join('team', '.github'));
+});
+
+test('measures working-tree and Git files, and counts nested checkout disk usage once', async t => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-storage-'));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const outer = path.join(temp, 'outer');
+  const inner = path.join(outer, 'inner');
+  const missing = path.join(temp, 'missing');
+  await fs.mkdir(path.join(inner, '.git'), { recursive: true });
+  await fs.writeFile(path.join(outer, 'working.txt'), Buffer.alloc(20 * 1024, 1));
+  await fs.writeFile(path.join(inner, '.git', 'data.txt'), Buffer.alloc(24 * 1024, 2));
+  const usage = await measureStorage([inner, outer, missing], missing, missing);
+  const [nested, parent, absent] = usage.projects;
+  assert.ok(nested.bytes >= 24 * 1024);
+  assert.ok(parent.bytes >= 44 * 1024);
+  assert.equal(absent.bytes, null);
+  assert.equal(usage.bytes, parent.bytes);
+  assert.equal(usage.unknown, 1);
+  assert.ok(usage.volume.capacity >= usage.volume.available && usage.volume.capacity > 0);
 });

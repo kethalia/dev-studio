@@ -36,7 +36,15 @@ System binaries remain managed by macOS. A Homebrew alternative can take effect 
 
 Terminal setup uses the bundled theme and plugin catalog from the [official Oh My Zsh repository](https://github.com/ohmyzsh/ohmyzsh/tree/8e3f188f0163b652e8c899bc47aae5ba66cfce45) and the official [themes](https://github.com/ohmyzsh/ohmyzsh/wiki/Themes) and [plugins](https://github.com/ohmyzsh/ohmyzsh/wiki/Plugins) wiki pages. Theme screenshots load from the official gallery when available. Your font, color scheme, and terminal settings can change how a prompt appears.
 
-## Release feed
+## Published builds
+
+GitHub Actions runs the tests and publishes an Apple-silicon build after each change lands on `main`. The [latest release](https://github.com/kethalia/dev-studio/releases/latest) includes the ZIP and its SHA-256 checksum. Builds use local ad hoc signing. Downloaded copies can still encounter Gatekeeper because they are not notarized.
+
+Each release is tagged with a stable version. The version in `package.json` is the minimum for the next release. When the latest tag is already at or above that minimum, the workflow increments its patch version. Reruns reuse the tag for the same commit.
+
+To enable update checks in Dev Studio, paste the [GitHub release feed URL](https://github.com/kethalia/dev-studio/releases/latest/download/release.json) into **Updates → Dev Studio release feed**.
+
+## Custom release feed
 
 Serve a JSON file such as the following on an HTTPS URL that returns it directly. The feed is optional and has no default server.
 

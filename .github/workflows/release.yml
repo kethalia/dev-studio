@@ -1,0 +1,114 @@
+name: Release Dev Studio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: dev-studio-release
+  queue: max
+
+jobs:
+  macos:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Resolve release version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node scripts/release-version.cjs)"
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$tag" --json isDraft,assets \
+              --jq '.isDraft == false and ([.assets[].name] | (index("Dev-Studio-arm64.zip") != null and index("Dev-Studio-arm64.zip.sha256") != null and index("release.json") != null))' \
+              2>/dev/null | grep -qx true; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already published with all release assets."
+          fi
+
+      - name: Install dependencies and run tests
+        if: steps.release.outputs.published != 'true'
+        run: |
+          test "$(uname -m)" = arm64
+          npm ci
+          npm test
+
+      - name: Build and verify macOS app
+        if: steps.release.outputs.published != 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          npm version "$VERSION" --allow-same-version --no-git-tag-version --ignore-scripts
+          npm run package:mac
+          bundle="dist/Dev Studio-darwin-arm64/Dev Studio.app"
+          test "$(lipo -archs "$bundle/Contents/MacOS/Dev Studio")" = arm64
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")" = "$VERSION"
+
+      - name: Prepare release assets
+        if: steps.release.outputs.published != 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          mkdir -p dist/release
+          ditto -c -k --sequesterRsrc --keepParent \
+            "dist/Dev Studio-darwin-arm64/Dev Studio.app" dist/release/Dev-Studio-arm64.zip
+          cd dist/release
+          unzip -tq Dev-Studio-arm64.zip
+          shasum -a 256 Dev-Studio-arm64.zip > Dev-Studio-arm64.zip.sha256
+          node -e 'const { VERSION, TAG, GITHUB_SERVER_URL, GITHUB_REPOSITORY } = process.env;
+            process.stdout.write(JSON.stringify({
+              version: VERSION,
+              downloadUrl: GITHUB_SERVER_URL + "/" + GITHUB_REPOSITORY + "/releases/download/" + TAG + "/Dev-Studio-arm64.zip"
+            }) + "\n");' > release.json
+
+      - name: Publish GitHub release
+        if: steps.release.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          latest=false
+          remote_head="$(git ls-remote origin refs/heads/main | cut -f 1)"
+          if [ "$remote_head" = "$GITHUB_SHA" ]; then latest=true; fi
+
+          if git rev-parse --verify "refs/tags/$TAG^{commit}" >/dev/null 2>&1; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST \
+              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          fi
+
+          assets=(dist/release/Dev-Studio-arm64.zip dist/release/Dev-Studio-arm64.zip.sha256 dist/release/release.json)
+          if gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --draft=false --latest="$latest"
+          else
+            gh release create "$TAG" "${assets[@]}" --verify-tag --latest="$latest" \
+              --title "Dev Studio $TAG" --generate-notes
+          fi

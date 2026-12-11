@@ -91,3 +91,21 @@ test('the Node catalog orders stable ARM64 releases and compares installed versi
   ]), [{ version: 'v22.10.0', lts: null }, { version: 'v22.9.0', lts: 'Jod' }]);
   assert.ok(compareVersions('3.13.10', 'Python 3.13.9') > 0);
 });
+
+test('GitHub release asset redirects are supported without accepting an insecure redirect', async () => {
+  const initial = 'https://github.com/kethalia/dev-studio/releases/latest/download/release.json';
+  const tagged = 'https://github.com/kethalia/dev-studio/releases/download/v0.8.1/release.json';
+  const asset = 'https://release-assets.githubusercontent.com/releases/release.json';
+  const downloadUrl = 'https://github.com/kethalia/dev-studio/releases/download/v0.8.1/Dev-Studio-arm64.zip';
+  const visited = [];
+  const result = await checkRelease(initial, '0.8.0', async (url, options) => {
+    visited.push(url);
+    assert.equal(options.redirect, 'manual');
+    if (url === initial) return Response.redirect(tagged, 302);
+    if (url === tagged) return Response.redirect(asset, 302);
+    return Response.json({ version: '0.8.1', downloadUrl });
+  });
+  assert.deepEqual(visited, [initial, tagged, asset]);
+  assert.equal(result.available, true);
+  await assert.rejects(checkRelease(initial, '0.8.0', async () => Response.redirect('http://example.org/release.json', 302)), /HTTPS/);
+});

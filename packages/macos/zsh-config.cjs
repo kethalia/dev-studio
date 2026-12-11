@@ -2,11 +2,14 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
+const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = require('node:fs').constants;
 const path = require('node:path');
 const { validate } = require('./zsh.cjs');
 
 const exec = promisify(execFile);
 const limit = 512 * 1024;
+const snapshotId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const snapshotPrefix = target => path.basename(target) + '.dev-studio-';
 
 async function effectiveFile() {
   // A non-interactive login shell reads .zshenv and .zprofile, before .zshrc.
@@ -39,13 +42,55 @@ async function read(file) {
   return { file, target, contents, revision, exists: true, mode: stat.mode & 0o777 };
 }
 
-async function save(file, revision, contents) {
+async function snapshots(target) {
+  const parent = path.dirname(target);
+  const prefix = snapshotPrefix(target);
+  const entries = await fs.readdir(parent, { withFileTypes: true });
+  const result = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith('.bak')) continue;
+    const id = entry.name.slice(prefix.length, -4);
+    if (!snapshotId.test(id)) continue;
+    const stat = await fs.lstat(path.join(parent, entry.name)).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (stat?.isFile() && stat.size <= limit) result.push({ id, date: stat.mtime.toISOString() });
+  }
+  return result.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+async function restore(file, revision, id) {
+  if (typeof id !== 'string' || !snapshotId.test(id)) throw new Error('Choose a saved configuration.');
+  const current = await read(file);
+  if (current.revision !== revision) throw new Error('The configuration changed on disk. Reload before restoring.');
+  const name = snapshotPrefix(current.target) + id + '.bak';
+  const handle = await fs.open(path.join(path.dirname(current.target), name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  let contents;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > limit) throw new Error('The snapshot must be a regular file under 512 KB.');
+    const bytes = Buffer.alloc(limit + 1);
+    let bytesRead = 0;
+    while (bytesRead < bytes.length) {
+      const chunk = await handle.read(bytes, bytesRead, bytes.length - bytesRead);
+      if (!chunk.bytesRead) break;
+      bytesRead += chunk.bytesRead;
+    }
+    if (bytesRead > limit) throw new Error('The snapshot is larger than 512 KB.');
+    contents = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, bytesRead));
+  } finally {
+    await handle.close();
+  }
+  return save(file, revision, contents, { preserveLineEndings: true });
+}
+
+async function save(file, revision, contents, { preserveLineEndings = false } = {}) {
   if (typeof contents !== 'string' || Buffer.byteLength(contents) > limit || contents.includes('\0')) {
     throw new Error('Enter a text configuration under 512 KB.');
   }
   const previous = await read(file);
   if (previous.revision !== revision) throw new Error('The configuration changed on disk. Reload before saving.');
-  if (previous.contents.includes('\r\n') && !previous.contents.replaceAll('\r\n', '').includes('\n')) {
+  if (!preserveLineEndings && previous.contents.includes('\r\n') && !previous.contents.replaceAll('\r\n', '').includes('\n')) {
     contents = contents.replace(/\r?\n/g, '\r\n');
   }
   if (previous.exists && previous.contents === contents) return { ...previous, backup: null };
@@ -60,7 +105,7 @@ async function save(file, revision, contents) {
     }
     let backup = null;
     if (previous.exists) {
-      backup = previous.target + '.dev-studio-' + randomUUID() + '.bak';
+      backup = path.join(path.dirname(previous.target), snapshotPrefix(previous.target) + randomUUID() + '.bak');
       await fs.writeFile(backup, previous.contents, { flag: 'wx', mode: 0o600 });
       await fs.chmod(tempFile, previous.mode);
       await fs.rename(tempFile, previous.target);
@@ -74,4 +119,4 @@ async function save(file, revision, contents) {
   }
 }
 
-module.exports = { effectiveFile, read, save };
+module.exports = { effectiveFile, read, restore, save, snapshots };

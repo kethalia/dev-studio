@@ -4,7 +4,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const exec = promisify(execFile);
-const { login } = require('./zsh.cjs');
+const { runWithNvm } = require('./zsh.cjs');
 
 const commands = [
   ['Git', 'git'], ['nvm', 'nvm'], ['Node.js', 'node'], ['npm', 'npm'], ['Yarn', 'yarn'],
@@ -29,13 +29,13 @@ exit 3`;
 
 async function inventory() {
   const results = [];
-  // One shell initialization for all commands so terminal PATH and nvm are available.
+  // Probe all commands together with the cached environment and nvm.
   const script = commands.map(([, command]) => {
     const candidates = command === 'python3' ? 'python3 python' : command;
     return '(set -- ' + candidates + '; ' + probe + "); printf '\\035'";
   }).join('\n');
   try {
-    const stdout = await login(script);
+    const stdout = await runWithNvm(script);
     const chunks = stdout.split('\x1d');
     for (const [index, [name]] of commands.entries()) {
       const match = chunks[index]?.match(/\x1e([^\x1f]+)\x1f([^\r\n]*)/);

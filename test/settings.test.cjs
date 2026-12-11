@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -46,6 +48,66 @@ test('zsh save validates, preserves symlinks and modes, creates backups, and che
   const missing = await zsh.read(file);
   assert.equal(missing.exists, false);
   assert.equal((await zsh.save(file, missing.revision, 'HISTSIZE=1000\n')).contents, 'HISTSIZE=1000\n');
+});
+
+test('restore reuses existing zsh backups and snapshots the current file before replacing it', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-history-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const target = path.join(dir, 'terminal.zsh');
+  const file = path.join(dir, '.zshrc');
+  await fs.writeFile(target, 'HISTSIZE=1000\r\n', { mode: 0o640 });
+  await fs.chmod(target, 0o640);
+  await fs.symlink(target, file);
+  const initial = await zsh.read(file);
+  const saved = await zsh.save(file, initial.revision, 'HISTSIZE=5000\n');
+  const [{ id }] = await zsh.snapshots(saved.target);
+  // An external editor switches the file to LF before the restore.
+  await fs.writeFile(target, 'HISTSIZE=6000\n');
+  await assert.rejects(zsh.restore(file, saved.revision, id), /changed on disk/);
+  const current = await zsh.read(file);
+  await assert.rejects(zsh.restore(file, current.revision, '../terminal.zsh'), /Choose a saved configuration/);
+  const restored = await zsh.restore(file, current.revision, id);
+  assert.equal(restored.contents, initial.contents);
+  assert.equal(await fs.readlink(file), target);
+  assert.equal((await fs.stat(target)).mode & 0o777, 0o640);
+  assert.equal((await fs.stat(restored.backup)).mode & 0o777, 0o600);
+  assert.equal(await fs.readFile(restored.backup, 'utf8'), current.contents);
+  assert.equal((await zsh.snapshots(restored.target)).length, 2);
+});
+
+test('shell commands share one startup and load nvm without sourcing the rest of the config again', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dev-studio-environment-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const runtime = require.resolve('../packages/macos/zsh.cjs');
+  await fs.mkdir(path.join(dir, 'nvm test'));
+  await fs.writeFile(path.join(dir, 'nvm test', 'nvm.sh'), 'nvm() { print -r -- "$1"; }\n');
+  await fs.writeFile(path.join(dir, '.zshrc'), [
+    'print -r -- startup >> "$ZDOTDIR/starts"',
+    'print -r -- banner',
+    "export STUDIO_TEST_VALUE=$'spaces and=a\\nsecond line'",
+    'NVM_DIR="$ZDOTDIR/nvm test"',
+    'source "$NVM_DIR/nvm.sh"'
+  ].join('\n'));
+  const check = `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs/promises');
+    const shell = require(process.argv[1]);
+    (async () => {
+      const results = await Promise.all([
+        shell.run('print -r -- "$STUDIO_TEST_VALUE"'),
+        shell.run('print -r -- "$1"', ['arg with spaces']),
+        shell.runWithNvm('nvm "$1"', ['version'])
+      ]);
+      assert.deepEqual(results, ['spaces and=a\\nsecond line\\n', 'arg with spaces\\n', 'version\\n']);
+      assert.equal(await fs.readFile(process.env.ZDOTDIR + '/starts', 'utf8'), 'startup\\n');
+      shell.refreshEnvironment();
+      await shell.run('true');
+      assert.equal(await fs.readFile(process.env.ZDOTDIR + '/starts', 'utf8'), 'startup\\nstartup\\n');
+    })().catch(error => { console.error(error); process.exitCode = 1; });
+  `;
+  await promisify(execFile)(process.execPath, ['-e', check, runtime], {
+    env: { ...process.env, HOME: dir, ZDOTDIR: dir }, timeout: 15_000
+  });
 });
 
 test('nvm actions accept supported positional arguments and reject flags or shell fragments', () => {

@@ -120,4 +120,18 @@ async function install(id, version, url, currentPath) {
   }
 }
 
-module.exports = { install, publisherRequirement, replaceBundle };
+async function assertRemovable(id, location) {
+  const app = apps[id];
+  if (!app || !location || !path.isAbsolute(location) || !location.endsWith('.app') ||
+      !(await fs.lstat(location)).isDirectory() || await plist(location, 'CFBundleIdentifier') !== app.id) {
+    throw new Error('The installed app could not be identified.');
+  }
+  await assertClosed(location, app);
+}
+
+async function remove(id, location, trash) {
+  await assertRemovable(id, location);
+  await trash(location);
+}
+
+module.exports = { assertRemovable, install, publisherRequirement, remove, replaceBundle };

@@ -1,10 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
+import { ArrowUpToLine, ListFilter, Plus, Trash2 } from 'lucide-react';
 import { Input } from '@base-ui/react/input';
-import { cleanError, Disclosure, Header } from '../ui.jsx';
+import { cleanError, Confirm, Disclosure, Header, IconButton } from '../ui.jsx';
 import { VersionDialog } from './version-dialog.jsx';
 
-function Inventory({ apps, items, busy, message, check, manage, navigate }) {
+function InventoryActions({ item, busy, manage, update, remove }) {
+  const name = item.name;
+  if (!item.installed) return <IconButton icon={Plus} label={'Install ' + name} disabled={busy || !item.manager}
+    tooltip={item.manager ? 'Install ' + name : 'Installer unavailable for ' + name}
+    onClick={event => manage(item, event.currentTarget)} />;
+
+  const canManage = item.manager && item.manager !== 'brew-alternative';
+  const canUpdate = canManage && item.updateState === 'available' && item.latest;
+  return <>
+    <IconButton icon={ListFilter} label={'Manage ' + name + ' versions'} disabled={busy || !item.manager}
+      onClick={event => manage(item, event.currentTarget)} />
+    {canUpdate && <Confirm trigger={<ArrowUpToLine size={16} aria-hidden="true" />} className="icon-button row-icon"
+      aria-label={'Update ' + name} tooltip={'Update to ' + item.latest}
+      title={'Update ' + name + ' to ' + item.latest + '?'} description="Dev Studio will use the detected installer to apply this update."
+      action="Update" disabled={busy} confirm={() => update(item)} />}
+    {!canUpdate && <IconButton icon={ArrowUpToLine} label={'Update ' + name} disabled
+      tooltip={!canManage ? 'Automatic update unavailable for this installation' :
+        item.updateState === 'current' ? name + ' is up to date' : 'Check for updates to find the latest version'} />}
+    {item.removal ? <Confirm trigger={<Trash2 size={16} aria-hidden="true" />} className="icon-button row-icon destructive-icon"
+      aria-label={'Delete ' + name} tooltip={'Delete ' + name} title={'Delete ' + name + '?'}
+      description={item.removal === 'nvm-files' ? 'The nvm script will be moved to Trash. Installed Node.js versions and aliases stay on disk.' :
+        item.removal === 'trash' || item.removal === 'bun-files' ? 'The installed copy will be moved to Trash.' :
+        item.removal === 'corepack' ? 'This disables the Yarn shims managed by Corepack.' : 'This removes the installed version using its package manager.'}
+      action="Delete" destructive disabled={busy} confirm={() => remove(item)} /> :
+      <IconButton icon={Trash2} label={'Delete ' + name} tooltip="Removal unavailable for this installation" destructive disabled />}
+  </>;
+}
+
+function Inventory({ apps, items, busy, message, check, manage, update, remove }) {
   const heading = apps ? 'apps-title' : 'tool-title';
   return <section id={apps ? 'apps' : 'tools'} className="pane" aria-labelledby={heading} hidden={items === null}>
     <Header id={heading} title={apps ? 'Apps' : 'Tools'} description={apps ? 'Manage Visual Studio Code and iTerm2.' :
@@ -20,11 +49,8 @@ function Inventory({ apps, items, busy, message, check, manage, navigate }) {
           {item.updateState === 'available' && <small className="update-available">Update: {item.latest}</small>}
           {item.updateState === 'unknown' && <small>Could not check for updates</small>}
         </div>
-        <div className="controls">
-          {item.id === 'node' && (!item.manager || item.manager === 'node') ?
-            <Button onClick={() => navigate('node')}>Choose version</Button> : item.manager ?
-              <Button disabled={busy} onClick={event => manage(item, event.currentTarget)}>{item.installed ? 'Manage version' : 'Install'}</Button> :
-              <small>Installer not supported</small>}
+        <div className="controls software-actions">
+          <InventoryActions item={item} busy={busy} manage={manage} update={update} remove={remove} />
         </div>
       </article>)}
       {!items?.length && <p className="empty">No results yet.</p>}
@@ -154,10 +180,34 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
     setVersion({ item, section: page });
   }
 
+  async function applyAction(item, removing) {
+    if (pending.current || version) return;
+    const section = page;
+    pending.current = true;
+    setBusy(true);
+    message(section, (removing ? 'Removing ' : 'Updating ') + item.name + '…');
+    try {
+      const updated = removing ? await api.software.remove(item.id, item.location, item.version) :
+        await api.software.change(item.id, item.latest.replace(/^v/, ''));
+      accept(updated);
+      const detected = updated.items.find(entry => entry.id === item.id);
+      if (removing && detected?.installed) {
+        message(section, 'Removed the selected installation. Dev Studio still detects ' + item.name + '.');
+      } else {
+        message(section, item.name + (removing ? ' removed.' : ' updated.'));
+      }
+    } catch (error) {
+      message(section, cleanError(error));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   return <>
     {['tools', 'apps'].map(section => <Inventory key={section} apps={section === 'apps'}
       items={page === section ? items.filter(item => item.category === (section === 'apps' ? 'app' : 'tool')) : null}
-      busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} navigate={navigate} />)}
+      busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
     <section id="updates" className="pane" aria-labelledby="update-title" hidden={page !== 'updates'}>
       <Header id="update-title" title="Updates" description="See what’s new across your projects, tools, and apps.">
         <Button id="update-check" disabled={busy} onClick={() => void check('updates')}>Check now</Button>

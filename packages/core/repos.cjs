@@ -47,6 +47,27 @@ function normalizeGitHubName(name) {
     cloneSegment.test(segment) && segment.toLowerCase() !== '.git') ? name.toLowerCase() : null;
 }
 
+function projectRemoteKey(input) {
+  const scp = input.match(/^[\w.-]+@([\w.-]+):([^\s]+)$/);
+  let host;
+  let projectPath;
+  if (scp) {
+    [, host, projectPath] = scp;
+  } else {
+    try {
+      const url = new URL(input);
+      if (!['https:', 'http:', 'ssh:', 'git:'].includes(url.protocol)) return null;
+      host = url.hostname;
+      projectPath = url.pathname.slice(1);
+    } catch {
+      return null;
+    }
+  }
+  const segments = projectPath.replace(/\/$/, '').replace(/\.git$/i, '').split('/');
+  if (!host || segments.length < 2 || !segments.every(segment => cloneSegment.test(segment))) return null;
+  return (host + '/' + segments.join('/')).toLowerCase();
+}
+
 function pullBlocker(repo) {
   if (!repo.upstream || !repo.remote) return 'No tracking branch';
   if (repo.dirty || repo.inProgress) return 'Local changes or Git operation in progress';
@@ -55,4 +76,4 @@ function pullBlocker(repo) {
   return null;
 }
 
-module.exports = { cloneTarget, githubProjectName, normalizeGitHubName, pullBlocker };
+module.exports = { cloneTarget, githubProjectName, normalizeGitHubName, projectRemoteKey, pullBlocker };

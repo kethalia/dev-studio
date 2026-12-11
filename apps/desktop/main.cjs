@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, nativeIma
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
+const { listGitLabProjects } = require('../../packages/macos/gitlab-projects.cjs');
 const { listGitHubProjects } = require('../../packages/macos/github-projects.cjs');
 const { measureStorage } = require('../../packages/macos/project-storage.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
@@ -32,8 +33,10 @@ let subscriptions = new Set();
 const lastCheck = new Map();
 const checkErrors = new Set();
 const notified = new Map();
-let githubProjects = [];
-let githubRequest;
+const catalogs = new Map([
+  ['github', { load: listGitHubProjects, label: 'GitHub', helper: 'gh' }],
+  ['gitlab', { load: listGitLabProjects, label: 'GitLab', helper: 'glab' }]
+]);
 let storageRequest;
 
 function serialize(action) {
@@ -162,12 +165,14 @@ function createWindow() {
   void window.loadFile(path.join(__dirname, 'index.html'));
 }
 
-ipcMain.handle('repositories:github', () => {
-  githubRequest ??= listGitHubProjects().then(projects => {
-    githubProjects = projects;
-    return projects;
-  }).finally(() => { githubRequest = undefined; });
-  return githubRequest;
+ipcMain.handle('repositories:catalog', (_event, provider) => {
+  const catalog = catalogs.get(provider);
+  if (!catalog) throw new Error('Choose a Git provider.');
+  catalog.pending ??= catalog.load().then(projects => {
+    catalog.projects = projects;
+    return projects.map(({ id, name, bytes, remotes }) => ({ id, name, bytes, remotes }));
+  }).finally(() => { catalog.pending = undefined; });
+  return catalog.pending;
 });
 ipcMain.handle('repositories:storage', () => {
   const { defaultFolder } = projectFolders.read();
@@ -228,11 +233,16 @@ async function cloneProject(input, folder, options) {
   return refresh();
 }
 ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(() => cloneProject(input, folder)));
-ipcMain.handle('repositories:cloneGitHub', (_event, id, folder) => serialize(() => {
-  const project = githubProjects.find(project => project.id === id);
-  if (!project) throw new Error('Refresh your GitHub repositories and choose a project.');
-  if (scan.repos.some(repo => repo.githubId === id)) throw new Error('This project already has a local checkout.');
-  return cloneProject('https://github.com/' + project.name + '.git', folder, { githubCli: true });
+ipcMain.handle('repositories:cloneRemote', (_event, provider, id, folder) => serialize(() => {
+  const catalog = catalogs.get(provider);
+  if (!catalog) throw new Error('Choose a Git provider.');
+  const project = catalog.projects?.find(project => project.id === id);
+  if (!project) throw new Error('Refresh your ' + catalog.label + ' repositories and choose a project.');
+  if (scan.repos.some(repo => provider === 'github' ? repo.githubId === id : project.remotes.includes(repo.remoteKey))) {
+    throw new Error('This project already has a local checkout.');
+  }
+  const url = project.url ?? 'https://github.com/' + project.name + '.git';
+  return cloneProject(url, folder, { credentialHelper: catalog.helper });
 }));
 ipcMain.handle('repositories:operate', (_event, operation, directories) => serialize(async () => {
   if (!['fetch', 'pull'].includes(operation) || !Array.isArray(directories)) throw new Error('Invalid Git operation.');

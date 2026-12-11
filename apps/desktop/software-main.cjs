@@ -57,6 +57,10 @@ function registerSoftware(publish) {
     const changed = await mutate(() => software.change(id, version));
     return { ...await check(), change: changed };
   });
+  ipcMain.handle('software:remove', async (_event, id, location, version) => {
+    await mutate(() => software.remove(id, location, version, file => shell.trashItem(file)));
+    return check();
+  });
   ipcMain.handle('software:open', (_event, url) => shell.openExternal(httpsUrl(url)));
 
   async function start() {

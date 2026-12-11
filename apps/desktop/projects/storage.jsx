@@ -26,12 +26,13 @@ function estimatedSizes(projects) {
   return { bytes, unknown };
 }
 
-export function StorageSummary({ storage, localCount, githubProjects, cloned, loading, remoteLoading,
-  storageError, remoteError, localIncomplete, refresh, folder }) {
-  const available = githubProjects?.filter(project => !cloned.has(project.id));
-  const remote = githubProjects && estimatedSizes(githubProjects);
-  const remaining = available && estimatedSizes(available);
-  const projected = storage && remaining && {
+export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
+  storageError, localIncomplete, refresh, folder }) {
+  const available = catalogs.flatMap(catalog => catalog.projects?.filter(project => !cloned[catalog.id].has(project.id)) ?? []);
+  const remaining = estimatedSizes(available);
+  const loaded = catalogs.some(catalog => catalog.projects);
+  const incomplete = catalogs.filter(catalog => !catalog.projects || catalog.error);
+  const projected = storage && loaded && {
     bytes: storage.bytes + remaining.bytes,
     unknown: storage.unknown + remaining.unknown
   };
@@ -43,16 +44,18 @@ export function StorageSummary({ storage, localCount, githubProjects, cloned, lo
     <dl className="storage-totals">
       <StorageTotal label="On this Mac" data={storage} count={localCount}
         fallback={loading ? 'Measuring disk usage…' : storageError} />
-      <StorageTotal label="All GitHub repositories" data={remote} count={githubProjects?.length}
-        estimate fallback={remoteLoading ? 'Loading GitHub…' : remoteError ? 'GitHub list unavailable' : ''} />
+      {catalogs.map(({ id, label, projects, loading, error }) => <StorageTotal key={id}
+        label={'All ' + label + ' repositories'} data={projects && estimatedSizes(projects)} count={projects?.length}
+        estimate fallback={loading ? 'Loading…' : error ? (projects ? 'Refresh failed' : 'List unavailable') : ''} />)}
       <StorageTotal label="If you clone the rest" data={projected}
-        count={available && localCount !== null ? localCount + available.length : null} estimate />
+        count={loaded && localCount !== null ? localCount + available.length : null} estimate />
     </dl>
     {storage?.volume && <p title={folder}>
       {formatSize(storage.volume.available)} available of {formatSize(storage.volume.capacity)} on the default clone drive.
     </p>}
     {localIncomplete && <p>Some project locations couldn’t be read. Local and projected totals may be incomplete.</p>}
-    <p>GitHub reports repository sizes. Actual clones can take more space.</p>
+    {projected && incomplete.length > 0 && <p>Projected total uses the last available lists. {incomplete.map(catalog => catalog.label).join(' and ')} data may be incomplete.</p>}
+    <p>Remote sizes come from GitHub and GitLab. Actual clones can take more space.</p>
   </section>;
 }
 
@@ -66,7 +69,7 @@ function StorageTotal({ label, data, count, estimate, fallback }) {
   </div>;
 }
 
-export function GitHubProjects({ projects, loading, error, cloned, hasFolder, busy, refresh, requestClone, openFolders }) {
+export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, refresh, requestClone, openFolders }) {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(50);
   const available = projects?.filter(project => !cloned.has(project.id)) ?? [];
@@ -74,18 +77,18 @@ export function GitHubProjects({ projects, loading, error, cloned, hasFolder, bu
   return <>
     <div className="controls toolbar">
       <SearchField value={query} onValueChange={value => { setQuery(value); setLimit(50); }}
-        aria-label="Find a GitHub repository" placeholder="Find a GitHub repository" />
-      <Action icon={RefreshCw} disabled={loading} onClick={refresh}>Refresh GitHub</Action>
+        aria-label={'Find a ' + label + ' repository'} placeholder={'Find a ' + label + ' repository'} />
+      <Action icon={RefreshCw} disabled={loading} onClick={refresh}>Refresh {label}</Action>
     </div>
-    <output aria-live="polite">{loading ? 'Loading GitHub repositories…' : error}</output>
+    <output aria-live="polite">{loading ? 'Loading ' + label + ' repositories…' : error}</output>
     {!hasFolder && Boolean(available.length) && <p className="github-folder-notice">
       <Button onClick={openFolders}>Choose a project folder</Button> to clone a repository.
     </p>}
     <div className="project-list">
-      <div className="github-project-row github-project-head"><span>Available to clone</span><span>GitHub size</span><span /></div>
+      <div className="github-project-row github-project-head"><span>Available to clone</span><span>{label} size</span><span /></div>
       {visible.slice(0, limit).map(project => <div key={project.id} className="github-project-row">
         <strong>{project.name}</strong>
-        <span>{project.bytes === null ? '—' : '≈ ' + formatSize(project.bytes)}</span>
+        <span>{project.bytes === null ? 'Unavailable' : '≈ ' + formatSize(project.bytes)}</span>
         <Action icon={Download} disabled={!hasFolder || busy} aria-label={'Clone ' + project.name}
           onClick={() => requestClone(project)}>Clone</Action>
       </div>)}

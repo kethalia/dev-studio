@@ -4,6 +4,7 @@ import { Button } from '@base-ui/react/button';
 import { Checkbox } from '@base-ui/react/checkbox';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Dialog } from '@base-ui/react/dialog';
+import { Tooltip } from '@base-ui/react/tooltip';
 import { Input } from '@base-ui/react/input';
 import { Check, ChevronRight, Minus, Search, X } from 'lucide-react';
 
@@ -22,6 +23,24 @@ export function Action({ icon: Icon, children, className = '', ...props }) {
   return <Button className={'with-icon ' + className} type="button" {...props}>
     <Icon size={16} aria-hidden="true" />{children}
   </Button>;
+}
+
+function TooltipLabel({ label, children }) {
+  return <Tooltip.Root>
+    <Tooltip.Trigger render={children} delay={300} />
+    <Tooltip.Portal>
+      <Tooltip.Positioner className="tooltip-positioner" sideOffset={6}>
+        <Tooltip.Popup className="action-tooltip">{label}</Tooltip.Popup>
+      </Tooltip.Positioner>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
+}
+
+export function IconButton({ icon: Icon, label, tooltip = label, destructive, ...props }) {
+  return <TooltipLabel label={tooltip}>
+    <Button className={'icon-button row-icon' + (destructive ? ' destructive-icon' : '')} type="button"
+      aria-label={label} focusableWhenDisabled {...props}><Icon size={16} aria-hidden="true" /></Button>
+  </TooltipLabel>;
 }
 
 export function TickBox({ className = '', indeterminate = false, ...props }) {
@@ -63,11 +82,12 @@ export function DialogFrame({ title, description, id, children, busy, initialFoc
   </Dialog.Portal>;
 }
 
-export function Confirm({ trigger, title, description, action, confirm, ...props }) {
+export function Confirm({ trigger, title, description, action, confirm, tooltip, destructive, ...props }) {
   const [open, setOpen] = useState(false);
   const cancel = useRef(null);
+  const button = <AlertDialog.Trigger {...props}>{trigger}</AlertDialog.Trigger>;
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
-    <AlertDialog.Trigger {...props}>{trigger}</AlertDialog.Trigger>
+    {tooltip ? <TooltipLabel label={tooltip}>{button}</TooltipLabel> : button}
     <AlertDialog.Portal>
       <AlertDialog.Backdrop className="project-dialog-backdrop" />
       <AlertDialog.Popup className="project-dialog" initialFocus={cancel}>
@@ -75,7 +95,7 @@ export function Confirm({ trigger, title, description, action, confirm, ...props
         <AlertDialog.Description>{description}</AlertDialog.Description>
         <div className="controls dialog-actions">
           <AlertDialog.Close ref={cancel}>Cancel</AlertDialog.Close>
-          <Button type="button" className="primary" onClick={() => { setOpen(false); confirm(); }}>{action}</Button>
+          <Button type="button" className={destructive ? "destructive-button" : "primary"} onClick={() => { setOpen(false); confirm(); }}>{action}</Button>
         </div>
       </AlertDialog.Popup>
     </AlertDialog.Portal>

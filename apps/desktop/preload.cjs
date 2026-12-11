@@ -8,9 +8,9 @@ function listen(channel, callback) {
 
 contextBridge.exposeInMainWorld('studio', {
   scan: () => ipcRenderer.invoke('repositories:scan'),
-  githubProjects: () => ipcRenderer.invoke('repositories:github'),
+  projectCatalog: provider => ipcRenderer.invoke('repositories:catalog', provider),
   projectStorage: () => ipcRenderer.invoke('repositories:storage'),
-  cloneGitHub: (id, folder) => ipcRenderer.invoke('repositories:cloneGitHub', id, folder),
+  cloneRemote: (provider, id, folder) => ipcRenderer.invoke('repositories:cloneRemote', provider, id, folder),
   clone: (url, folder) => ipcRenderer.invoke('repositories:clone', url, folder),
   projectFolders: {
     add: () => ipcRenderer.invoke('repositories:addFolder'),
@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('studio', {
     check: () => ipcRenderer.invoke('software:check'),
     node: () => ipcRenderer.invoke('software:node'),
     versions: (id, type) => ipcRenderer.invoke('software:versions', id, type),
+    remove: (id, location, version) => ipcRenderer.invoke('software:remove', id, location, version),
     change: (id, version) => ipcRenderer.invoke('software:change', id, version),
     open: url => ipcRenderer.invoke('software:open', url),
     onChange: callback => listen('software:changed', callback)

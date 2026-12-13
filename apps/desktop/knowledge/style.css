@@ -1,10 +1,10 @@
 .k-layout { display: grid; grid-template-columns: minmax(175px, 26%) minmax(0, 1fr); align-items: start; gap: 20px; }
 .k-layout, #knowledge-review { overflow-wrap: anywhere; }
-.k-library { position: sticky; top: 14px; min-width: 0; }
+.k-library { position: sticky; top: 16px; min-width: 0; }
 .k-library h2, .k-top, .k-subhead, .k-bottom, .k-progress { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .k-library h2 { margin: 3px 0 12px; }
 .k-library h2 small { font-size: 11px; font-weight: 500; text-align: right; }
-.k-list { margin-top: 12px; max-height: calc(100vh - 230px); overflow: auto; padding: 4px; }
+.k-list { margin: 8px -4px 0; max-height: calc(100vh - 230px); overflow: auto; padding: 4px; }
 .k-list button { width: 100%; justify-content: start; align-items: start; min-height: 56px; padding: 9px 10px; white-space: normal; text-align: left; box-shadow: none; background: none; border: 0; gap: 9px; }
 .k-list svg { margin-top: 2px; color: var(--muted); }
 .k-list span { min-width: 0; }
@@ -13,6 +13,16 @@
 .k-list button[aria-current] svg { color: inherit; }
 .k-page, .k-start { background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: clamp(16px,2.4vw,30px); min-height: 385px; }
 .k-page { min-width: 0; }
+.k-commit > div { min-width: 0; }
+.k-meta { flex-wrap: wrap; }
+.k-page .k-bottom .destructive-icon { color: var(--danger); }
+.k-tree strong, .k-edge > * { max-width: 100%; }
+.k-page textarea { min-height: 106px; font: inherit; }
+.k-progress { overflow-wrap: anywhere; }
+.k-layout .k-warning { font-size: 12.5px; }
+.k-meta { min-width: 0; }
+.k-source { tab-size: 2; }
+.k-progress button { flex: none; }
 .k-start { text-align: center; }
 .k-top, .k-bottom, .k-progress { flex-wrap: wrap; }
 .k-top { margin-bottom: 10px; }
@@ -57,7 +67,7 @@
 .k-commit svg { margin-top: 2px; color: var(--accent-text); }
 #knowledge-review, #knowledge-source { width: min(670px, 94vw); }
 .k-clients { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 6px; }
-.k-clients button { display: grid; justify-content: stretch; text-align: left; padding: 10px; white-space: normal; }
+.k-clients button { min-width: 0; align-content: start; display: grid; justify-content: stretch; text-align: left; padding: 10px; white-space: normal; }
 .k-clients button[aria-pressed=true] { border-color: var(--accent-text); }
 .k-clients small { font-size: 11.5px; font-weight: 400; }
 .k-clients strong { justify-content: space-between; }
@@ -65,10 +75,28 @@
 .k-samples label, .k-approval { display: flex; align-items: center; gap: 8px; padding: 5px 4px; }
 .k-approval { margin: 12px 0; font-weight: 580; }
 .k-prompt, .k-source { max-height: 45vh; overflow: auto; line-height: 1.7; white-space: pre-wrap; font-size: 12px; }
-.k-source span { display: block; }
-.k-source b { display: inline-block; width: 45px; text-align: right; padding-right: 12px; color: var(--muted); user-select: none; }
+.k-source span { display: flex; padding: 1px 4px; border-left: 3px solid transparent; }
+.k-source span[data-active] { border-left-color: var(--action); }
+.k-source code { min-width: 0; font-family: inherit; }
+.k-source b { flex: none; display: inline-block; width: 45px; text-align: right; padding-right: 12px; color: var(--muted); user-select: none; }
 .k-source span[data-active] { background: var(--selected); }
 #knowledge-review textarea, .k-page textarea { display: block; margin: 12px 0; }
+#knowledge-review { padding-bottom: 0; scroll-padding-block: 12px 80px; }
+#knowledge-review textarea { margin-top: 0; min-height: 112px; }
+#knowledge-review .advanced { margin-top: 10px; }
+#knowledge-review .k-samples label { cursor: pointer; border-radius: 5px; }
+#knowledge-review .k-samples label:hover { background: var(--section); }
+.k-review-footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); background: var(--canvas); padding: 14px 24px 18px; margin: 12px -24px 0; z-index: 1; }
+.k-review-footer .dialog-actions { margin-top: 0; }
+#knowledge-review .k-review-footer p { max-height: 18vh; overflow: auto; margin: 0 0 10px; }
+.k-approval { cursor: pointer; }
+.k-clients button[data-disabled] small { color: var(--ink); }
+@media (max-height: 615px) {
+  #knowledge-review { padding-top: 14px; }
+  #knowledge-review p { font-size: 12px; margin-block: 6px; }
+  #knowledge-review .k-clients button { padding: 8px; gap: 4px; }
+  .k-review-footer { padding-block: 10px 12px; }
+}
 @media (max-width: 880px) {
   .k-layout { gap: 12px; }
   .k-page .section-tabs { gap: 12px; }

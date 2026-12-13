@@ -6,7 +6,7 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import { Dialog } from '@base-ui/react/dialog';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Input } from '@base-ui/react/input';
-import { Check, ChevronRight, Minus, Search, X } from 'lucide-react';
+import { Check, ChevronRight, Info, LoaderCircle, Minus, Search, TriangleAlert, X } from 'lucide-react';
 
 export function cleanError(error) {
   return (error?.message ?? String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -48,6 +48,17 @@ export function IconButton({ icon: Icon, label, tooltip = label, destructive, ..
     <Button className={'icon-button row-icon' + (destructive ? ' destructive-icon' : '')} type="button"
       aria-label={label} focusableWhenDisabled {...props}><Icon size={16} aria-hidden="true" /></Button>
   </TooltipLabel>;
+}
+
+export function Feedback({ id, children, busy, failed, dismiss }) {
+  const Mark = busy ? LoaderCircle : failed ? TriangleAlert : Info;
+  return <output id={id} className="feedback" aria-live="polite" data-failed={failed || undefined}>
+    {children && <>
+      <Mark size={16} aria-hidden="true" />
+      <span>{children}</span>
+      {!busy && dismiss && <IconButton label="Dismiss message" icon={X} onClick={dismiss} />}
+    </>}
+  </output>;
 }
 
 export function TickBox({ className = '', indeterminate = false, ...props }) {

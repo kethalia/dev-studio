@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Accordion } from '@base-ui/react/accordion';
 import { Button } from '@base-ui/react/button';
 import { Input } from '@base-ui/react/input';
-import { ChevronRight, Download, ExternalLink, Trash2 } from 'lucide-react';
-import { Action, cleanError, Confirm, Disclosure, Header, IconButton, TickBox } from '../ui.jsx';
+import { Check, ChevronRight, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { Action, cleanError, Confirm, Disclosure, Feedback, Header, IconButton, TickBox } from '../ui.jsx';
 
 function groupVersions(releases, installed, onlyInstalled) {
   const entries = new Map(releases.map(entry => [entry.version, entry]));
@@ -62,7 +62,8 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
                 const currentDefault = version === state.defaultVersion;
                 const present = installed.has(version);
                 const label = 'Node.js ' + version.slice(1);
-                const detail = currentDefault ? 'Terminal default' : present ? 'Installed' : entry.lts ? entry.lts + ' support release' : '';
+                const detail = currentDefault ? 'Terminal default' : present ? 'Installed' : entry.lts ? entry.lts + ' · Long-term support' : '';
+                const active = present && version === state.current;
                 function apply(event, action, progress, ...args) {
                   // The action is replaced when the installation or default changes.
                   event.currentTarget.closest('.version-patch').focus();
@@ -70,7 +71,12 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
                 }
                 return <div key={version} data-version={'patch-' + version} className="version-patch"
                   role="group" tabIndex={-1} aria-label={label}>
-                  <div><strong>{version.slice(1)}</strong>{detail && <small>{detail}</small>}</div>
+                  <div className="patch-info">
+                    <strong>{version.slice(1)}</strong>
+                    {detail && <small className={present ? 'current' : undefined}>
+                      {present && <Check size={14} aria-hidden="true" />}{detail}{active ? ' · In use' : ''}
+                    </small>}
+                  </div>
                   <div className="controls patch-actions">
                     {present ? <>
                       {!currentDefault && <Button disabled={busy} aria-label={'Use ' + label + ' by default'}
@@ -79,7 +85,8 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
                         tooltip="Choose another default version before removing this one" /> :
                         <Confirm trigger={<Trash2 size={16} aria-hidden="true" />} className="icon-button row-icon destructive-icon"
                           aria-label={'Remove ' + label} tooltip={'Remove ' + label} title={'Remove ' + label + '?'}
-                          description="This removes the installed version from this Mac." action="Remove" destructive disabled={busy}
+                          description={'This uninstalls ' + label + ' through nvm. Other versions stay installed.' +
+                            (active ? ' Your shell currently uses this version.' : '')} action="Remove" destructive disabled={busy}
                           confirm={() => void change('uninstall', 'Removing Node.js…', version)} />}
                     </> : <Action icon={Download} aria-label={'Install ' + label} disabled={busy}
                       onClick={event => apply(event, 'install', 'Installing ' + label + '…', version)}>Install</Action>}
@@ -91,7 +98,7 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
         </Accordion.Root>
       </VersionItem>;
     })}
-    {!majors.size && <p className="empty">{catalogBusy ? 'Loading releases…' : 'No versions to show.'}</p>}
+    {!majors.size && <p className="empty">{catalogBusy ? 'Loading releases…' : onlyInstalled ? 'No installed versions. Turn off Installed only to browse releases.' : 'No versions to show.'}</p>}
   </Accordion.Root>;
 }
 
@@ -108,21 +115,19 @@ function VersionShortcuts({ state, busy, change }) {
       <label className="field-label" htmlFor="nvm-version">Install by version</label>
       <div className="controls">
         <Input id="nvm-version" placeholder="22 or lts/*" required maxLength={100} value={version} onValueChange={setVersion} />
-        <Button type="submit" disabled={busy}>Install</Button>
+        <Button type="submit" disabled={busy || !version.trim()}>Install</Button>
       </div>
     </form>
     <form onSubmit={event => {
       event.preventDefault();
       void change('setAlias', 'Saving version shortcut…', name.trim(), target.trim());
     }}>
-      <div className="controls wrapped">
-        <label htmlFor="alias-name">Shortcut name</label>
-        <Input id="alias-name" placeholder="work" required maxLength={100} value={name} onValueChange={setName} />
-        <label htmlFor="alias-target">Points to</label>
-        <Input id="alias-target" placeholder="22" maxLength={100} value={target} onValueChange={setTarget} />
-        <Button type="submit" disabled={busy}>Save shortcut</Button>
+      <div className="controls alias-fields">
+        <label>Shortcut name<Input id="alias-name" placeholder="work" required maxLength={100} value={name} onValueChange={setName} /></label>
+        <label>Points to<Input required id="alias-target" placeholder="22" maxLength={100} value={target} onValueChange={setTarget} /></label>
+        <Button type="submit" disabled={busy || !name.trim() || !target.trim()}>Save shortcut</Button>
         <Confirm trigger="Remove" title={'Remove the ' + name.trim() + ' shortcut?'}
-          description="Installed Node.js versions stay on this Mac." action="Remove" disabled={busy || !name.trim()}
+          description="Installed Node.js versions stay on this Mac." action="Remove" destructive disabled={busy || !name.trim()}
           confirm={() => void change('removeAlias', 'Removing shortcut…', name.trim())} />
       </div>
     </form>
@@ -136,6 +141,7 @@ export function NodeScreen({ api, active }) {
   const [busy, setBusy] = useState(false);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState('');
   const [onlyInstalled, setOnlyInstalled] = useState(false);
   const pending = useRef(false);
@@ -146,6 +152,7 @@ export function NodeScreen({ api, active }) {
     if (pending.current) return false;
     pending.current = true;
     setBusy(true);
+    setFailed(false);
     setMessage(progress);
     try {
       const next = await action();
@@ -154,6 +161,7 @@ export function NodeScreen({ api, active }) {
       setMessage(next.available ? success : 'Install nvm and make it available in your terminal to manage Node.js here.');
       return next.available;
     } catch (error) {
+      setFailed(true);
       setMessage(cleanError(error));
       return false;
     } finally {
@@ -190,21 +198,22 @@ export function NodeScreen({ api, active }) {
     <Header id="node-title" title="Node.js versions" description="Install versions side by side. Choose “Make default” to change what new terminals use.">
       <Button id="nvm-refresh" disabled={busy || catalogBusy} onClick={load}>Refresh versions</Button>
     </Header>
-    <output id="nvm-message" aria-live="polite">
-      {message || (catalogError && state?.available ? 'Showing installed versions. Online releases could not be loaded.' : '')}
-    </output>
+    <Feedback id="nvm-message" busy={busy} failed={failed || (!message && catalogError)}
+      dismiss={message && state?.available ? () => { setMessage(''); setFailed(false); } : undefined}>
+      {message || (catalogError && state?.available ? 'Online releases could not be loaded. Refresh versions to try again.' : '')}
+    </Feedback>
     {state?.available === false && <Action icon={ExternalLink} className="link-button"
       onClick={() => void api.software.open('https://github.com/nvm-sh/nvm#installing-and-updating').catch(error => setMessage(cleanError(error)))}>
       Open nvm setup
     </Action>}
     {state?.available && <>
+      {message && catalogError && <p className="attention catalog-warning">Only installed versions are shown. Refresh versions to retry the online list.</p>}
       <div className="node-summary">
         {[['New terminals use', state.defaultVersion], ['Version detected in your shell', state.current]].map(([label, version]) =>
           <div key={label}><small>{label}</small><strong>{!version || version === 'N/A' ? 'Not set' : version}</strong></div>)}
       </div>
       <div className="section-title"><h2>Browse versions</h2>
-        <div className="inline-check"><TickBox id="node-installed" checked={onlyInstalled} onCheckedChange={setOnlyInstalled}
-          aria-labelledby="node-installed-label" /><span id="node-installed-label" onClick={() => setOnlyInstalled(!onlyInstalled)}>Installed only</span></div>
+        <label className="inline-check"><TickBox id="node-installed" checked={onlyInstalled} onCheckedChange={setOnlyInstalled} />Installed only</label>
       </div>
       <VersionTree releases={releases} state={state} onlyInstalled={onlyInstalled} catalogBusy={catalogBusy} busy={busy} change={change} />
       <VersionShortcuts state={state} busy={busy} change={change} />

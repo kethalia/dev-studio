@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { Check, Copy, RefreshCw, Send } from 'lucide-react';
@@ -8,7 +8,13 @@ export const labels = { claude: 'Claude Code', codex: 'Codex', chat: 'Copy to ch
 
 export function Review({ api, repo, packet, clients, refresh, submit, prepare, close, busy, error, cancel }) {
   const [picked, pick] = useState(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const provider = picked ?? (clients?.claude.available ? 'claude' : clients?.codex.available ? 'codex' : 'chat');
+  const keepEditing = useRef(null);
+  const replyInput = useRef(null);
+  useEffect(() => {
+    if (confirmClose) keepEditing.current?.focus({ preventScroll: true });
+  }, [confirmClose]);
   const [approved, approve] = useState(false);
   const [answer, setAnswer] = useState('');
   const [notice, setNotice] = useState('');
@@ -17,7 +23,8 @@ export function Review({ api, repo, packet, clients, refresh, submit, prepare, c
   const [visible, setVisible] = useState(60);
   const matches = packet.choices.filter(name => name.toLowerCase().includes(filter.toLowerCase()));
   const modified = selected.join('\n') !== packet.selected.join('\n');
-  const manual = provider === 'chat';
+  const manual = provider === 'chat' && (clients !== null || picked === 'chat');
+  const hasDraft = Boolean(answer.trim());
   const disabled = busy || modified || !approved || (!manual && !clients?.[provider]?.available);
   const mode = packet.mode === 'question' ? 'Ask about this project' : packet.mode === 'changes' ?
     'Review ' + packet.count + ' new commit' + (packet.count === 1 ? '' : 's') : 'Review analysis';
@@ -28,25 +35,31 @@ export function Review({ api, repo, packet, clients, refresh, submit, prepare, c
       setNotice('Copied. Paste into your approved work chat, then paste its JSON reply below.');
     } catch (issue) { setNotice(cleanError(issue)); }
   }
-  return <Dialog.Root open onOpenChange={open => { if (!open && !busy) close(); }}>
+  return <Dialog.Root open onOpenChange={(open, details) => {
+    if (open) return;
+    if (busy || hasDraft) {
+      details.cancel();
+      if (!busy) setConfirmClose(true);
+    } else close();
+  }}>
     <DialogFrame id="knowledge-review" busy={busy} title={mode}
-      description={repo.name + ' · ' + packet.hash.slice(0, 9) + ' · ' + packet.selected.length + ' source samples · ' +
+      description={repo.name + ' · ' + packet.hash.slice(0, 9) + ' · ' + packet.selected.length + (packet.selected.length === 1 ? ' source sample · ' : ' source samples · ') +
         packet.prompt.length.toLocaleString() + ' characters'}>
       {packet.mode === 'reset' && <p className="k-warning">History changed. This creates a fresh guide and retains earlier entries in History.</p>}
-      {packet.remaining > 0 && <p>{packet.remaining} more commits will be available in the next review.</p>}
+      {packet.remaining > 0 && <p>{packet.remaining} more {packet.remaining === 1 ? 'commit remains' : 'commits remain'} after this review.</p>}
       {packet.question && <p className="k-query">{packet.question}</p>}
       <div className="k-subhead"><strong>Choose a work client</strong>
         <IconButton icon={RefreshCw} label="Check client sign-ins again" disabled={busy || !clients} onClick={() => { approve(false); refresh(); }} />
       </div>
       <div className="k-clients" role="group" aria-label="Analysis client">
         {Object.keys(labels).map(key => <Button key={key} aria-pressed={key === provider}
-          disabled={busy || (key !== 'chat' && !clients?.[key].available)}
+          disabled={busy || (key !== 'chat' && (!clients?.[key].available || hasDraft))}
           onClick={() => { pick(key); setNotice(''); approve(false); }}>
           <strong>{labels[key]}{key === provider && <Check size={14} />}</strong>
           <small>{key === 'chat' ? 'Desktop or browser' : clients?.[key].label ?? 'Checking…'}</small>
         </Button>)}
       </div>
-      <p>{manual ? 'Use a signed-in Claude or Codex chat if your organization doesn’t allow command-line access.' :
+      <p>{!clients ? 'Checking Claude Code and Codex sign-ins on this Mac…' : manual ? 'Use a signed-in Claude or Codex chat if your organization doesn’t allow command-line access.' :
         'Uses your local CLI’s current account, settings and usage allowance. Dev Studio can’t verify your active organization.'}</p>
       <Disclosure label={'Choose source files · ' + selected.length + ' of ' + packet.choices.length}>
         <p>Choose up to 24 samples. Change reviews also include the previous guide, commit subjects and abbreviated changes. Check the full request before sharing.</p>
@@ -55,36 +68,46 @@ export function Review({ api, repo, packet, clients, refresh, submit, prepare, c
         <div className="k-samples">
           {matches.slice(0, visible).map(name => <label key={name}>
             <TickBox checked={selected.includes(name)} disabled={busy || (!selected.includes(name) && selected.length >= 24)}
-              onCheckedChange={on => { approve(false); select(on ? [...selected, name] : selected.filter(item => item !== name)); }} />
+              onCheckedChange={on => { approve(false); setNotice(''); select(on ? [...selected, name] : selected.filter(item => item !== name)); }} />
             {name}</label>)}
+          {!matches.length && <p className="empty">No source files match this filter.</p>}
           {matches.length > visible && <Button onClick={() => setVisible(visible + 60)}>Show more files</Button>}
         </div>
         <div className="controls">
-          <Button disabled={busy} onClick={() => { select([]); approve(false); }}>Clear selection</Button>
-          <Button disabled={!modified || !selected.length || busy} onClick={() => prepare(packet.question, selected)}>Update preview</Button>
+          <Button disabled={busy || !selected.length} onClick={() => { select([]); approve(false); setNotice(''); }}>Clear selection</Button>
+          {modified && <Button disabled={busy} onClick={() => select(packet.selected)}>Reset selection</Button>}
+          <Button disabled={!modified || !selected.length || busy || hasDraft} onClick={() => prepare(packet.question, selected)}>Update preview</Button>
         </div>
       </Disclosure>
-      <Disclosure label="Read the full request">
+      <Disclosure label={modified ? 'Read previous request' : 'Read the full request'}>
         <pre className="k-prompt">{packet.prompt}</pre>
       </Disclosure>
       <p>Content may include confidential code. Automatic filtering can miss secrets. Review the request and your company’s policy.</p>
       <label className="k-approval"><TickBox disabled={busy || modified || !clients} checked={approved} onCheckedChange={on => { pick(provider); approve(on); }} />
         I’ve checked the work account and can share this request with it.</label>
-      {modified && <p className="k-warning">Update the preview to use your selection.</p>}
+      {modified && <p className="k-warning">{!selected.length ? 'Select at least one source file, or reset the selection.' :
+        hasDraft ? 'Reset the file selection to save this reply, or clear the reply to update the preview.' : 'Update the preview to use your selection.'}</p>}
       {manual && <>
         <Action icon={Copy} disabled={disabled} onClick={copy}>Copy request</Action>
         {notice && <p role="status">{notice}</p>}
-        <textarea value={answer} onChange={event => setAnswer(event.target.value)} aria-label="JSON reply"
+        <label className="field-label" htmlFor="k-reply">JSON reply</label>
+        <textarea ref={replyInput} id="k-reply" value={answer} onChange={event => { setAnswer(event.target.value); setConfirmClose(false); }} aria-label="JSON reply"
           maxLength={200000} disabled={busy} rows={4} placeholder="Paste the JSON reply from your work chat" />
       </>}
-      {error && <p role="alert" className="k-error">{error}</p>}
-      <div className="controls dialog-actions">
-        {busy ? <><span role="status">{busy}</span><Button onClick={cancel}>Stop</Button></> :
-          <><Dialog.Close>Cancel</Dialog.Close>
-            <Action icon={manual ? Check : Send} className="primary" disabled={disabled || (manual && !answer.trim())}
-              onClick={() => submit({ id: packet.id, provider, response: manual ? answer : undefined })}>
-              {manual ? 'Save reply' : 'Send to ' + labels[provider]}
-            </Action></>}
+      <div className="k-review-footer">
+        {error && !confirmClose && <p role="alert" className="k-error">{error}</p>}
+        {confirmClose && hasDraft && <p className="k-warning" role="alert">Closing this review will discard your pasted reply.</p>}
+        <div className="controls dialog-actions">
+          {busy ? <><span role="status">{busy}</span><Button onClick={cancel}>Stop</Button></> :
+            confirmClose && hasDraft ? <>
+              <Button ref={keepEditing} onClick={() => { setConfirmClose(false); replyInput.current?.focus(); }}>Keep editing</Button>
+              <Button className="destructive-button" onClick={close}>Discard reply</Button>
+            </> : <><Dialog.Close>Cancel</Dialog.Close>
+              <Action icon={manual ? Check : Send} className="primary" disabled={disabled || (manual && !answer.trim())}
+                onClick={() => submit({ id: packet.id, provider, response: manual ? answer : undefined })}>
+                {manual ? 'Save reply' : !clients ? 'Checking clients…' : 'Send to ' + labels[provider]}
+              </Action></>}
+        </div>
       </div>
     </DialogFrame>
   </Dialog.Root>;

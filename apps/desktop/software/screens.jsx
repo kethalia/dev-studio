@@ -3,7 +3,7 @@ import { Button } from '@base-ui/react/button';
 import { Menu } from '@base-ui/react/menu';
 import { TriangleAlert, CircleCheck, CircleArrowUp, Download, Ellipsis, FileCode2, History, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react';
 import { Input } from '@base-ui/react/input';
-import { cleanError, Confirm, Disclosure, Header, TooltipLabel } from '../ui.jsx';
+import { cleanError, Confirm, Disclosure, Feedback, Header, TooltipLabel } from '../ui.jsx';
 import { VersionDialog, installerNote } from './version-dialog.jsx';
 
 function Removal({ item, busy, remove, actions }) {
@@ -70,7 +70,7 @@ function VersionStatus({ item }) {
   return item.updateState === 'unknown' ? <span className="attention"><TriangleAlert size={15} />Check failed</span> : <span>Not checked yet</span>;
 }
 
-function Inventory({ apps, items, loading, busy, message, check, manage, update, remove }) {
+function Inventory({ apps, items, loading, busy, message, dismiss, check, manage, update, remove }) {
   const count = items?.filter(item => item.updateState === 'available').length;
   const heading = apps ? 'apps-title' : 'tool-title';
   return <section id={apps ? 'apps' : 'tools'} className="pane" aria-labelledby={heading} hidden={items === null}>
@@ -79,7 +79,7 @@ function Inventory({ apps, items, loading, busy, message, check, manage, update,
         items.some(item => item.updateState === 'unknown' || item.installed === null) && 'Some checks failed'].filter(Boolean).join(' · ') : undefined}>
       <Button id={apps ? 'app-detect' : 'detect'} disabled={busy} onClick={check}><RefreshCw size={15} />Check for updates</Button>
     </Header>
-    <output id={apps ? 'app-message' : 'tool-message'} aria-live="polite">{message}</output>
+    <Feedback id={apps ? 'app-message' : 'tool-message'} {...message} dismiss={dismiss} />
     <div className="software-list" id={apps ? 'app-list' : 'tool-list'}>
       {items?.map(item => {
         const Icon = item.id === 'vscode' ? FileCode2 : SquareTerminal;
@@ -230,8 +230,8 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
     setSoftware(previous => !previous?.checkedAt || snapshot.checkedAt ? snapshot : previous);
   }
 
-  function message(section, text) {
-    setMessages(previous => ({ ...previous, [section]: text }));
+  function message(section, text, kind) {
+    setMessages(previous => ({ ...previous, [section]: { children: text, failed: kind === 'error', busy: kind === 'busy' } }));
   }
 
   useEffect(() => {
@@ -247,7 +247,7 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
     setLoading(true);
     void api.software.read().then(accept).catch(error => {
       firstRead.current = false;
-      message(page, cleanError(error));
+      message(page, cleanError(error), 'error');
     }).finally(() => setLoading(false));
   }, [api, page]);
 
@@ -257,7 +257,7 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
     if (pending.current || version) return;
     pending.current = true;
     setBusy(true);
-    message(section, 'Checking for updates…');
+    message(section, 'Checking for updates…', 'busy');
     try {
       const tasks = [api.software.check().then(accept)];
       if (section === 'updates' && !softwareOnly) {
@@ -266,8 +266,9 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
         if (online.length) tasks.push(api.operate('fetch', online).then(results => results.some(result => result.state === 'error')));
       }
       const result = await Promise.allSettled(tasks);
-      message(section, result.some(entry => entry.status === 'rejected' || entry.value === true) ?
-        'Some updates could not be checked. Try again in a moment.' : 'Update check finished.');
+      const failed = result.some(entry => entry.status === 'rejected' || entry.value === true);
+      message(section, failed ? 'Some updates could not be checked. Try again in a moment.' : 'Update check finished.',
+        failed ? 'error' : undefined);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -285,7 +286,7 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
     const section = page;
     pending.current = true;
     setBusy(true);
-    message(section, (removing ? 'Removing ' : 'Updating ') + item.name + '…');
+    message(section, (removing ? 'Removing ' : 'Updating ') + item.name + '…', 'busy');
     try {
       const updated = removing ? await api.software.remove(item.id, item.location, item.version) :
         await api.software.change(item.id, item.latest.replace(/^v/, ''));
@@ -298,7 +299,7 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
           (updated.change?.backup ? ' Backup: ' + updated.change.backup : ''));
       }
     } catch (error) {
-      message(section, cleanError(error));
+      message(section, cleanError(error), 'error');
     } finally {
       pending.current = false;
       setBusy(false);
@@ -308,12 +309,12 @@ export function SoftwareScreens({ api, page, projects, projectsReady, openProjec
   return <>
     {['tools', 'apps'].map(section => <Inventory key={section} apps={section === 'apps'}
       items={page === section ? items.filter(item => item.category === (section === 'apps' ? 'app' : 'tool')) : null}
-      loading={loading} busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
+      loading={loading} busy={busy} message={messages[section]} dismiss={() => message(section, '')} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
     <section id="updates" className="pane" aria-labelledby="update-title" hidden={page !== 'updates'}>
       <Header id="update-title" title="Updates" description="Check linked projects, tools, apps and Dev Studio. Software checks run every 6 hours.">
         <Button id="update-check" disabled={busy} onClick={() => void check('updates')}><RefreshCw size={15} />Check now</Button>
       </Header>
-      <output id="updates-status" aria-live="polite">{messages.updates}</output>
+      <Feedback id="updates-status" {...messages.updates} dismiss={() => message('updates', '')} />
       <div className="update-groups">
         <ReleaseFeed api={api.updates} state={release} onState={setRelease} dirty={shellDirty} busy={busy} />
         <section><h2>Projects <small>{repoUpdates.length || ''}</small></h2><div id="repo-updates">

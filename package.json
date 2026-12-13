@@ -13,11 +13,12 @@
     "sync:icons": "node scripts/sync-icons.mjs",
     "build:ui": "node scripts/build-ui.mjs",
     "prestart": "npm run build:ui",
-    "prepackage:mac": "npm run build:ui"
+    "prepackage:mac": "npm run build:ui",
+    "test:ui": "npm run build:ui && node test/renderer/walkthrough.cjs"
   },
   "productName": "Dev Studio",
   "main": "apps/desktop/main.cjs",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "devDependencies": {
     "@base-ui/react": "1.9.0",
     "@electron/packager": "^19.0.0",
@@ -25,6 +26,7 @@
     "esbuild": "0.28.2",
     "lucide-react": "1.89.0",
     "lucide-static": "1.89.0",
+    "playwright-core": "1.58.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }

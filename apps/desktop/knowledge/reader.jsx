@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowRight, BookOpen, FileCode2, GitCommitHorizontal, Network } from 'lucide-react';
@@ -16,7 +16,7 @@ export function Guide({ report, cite }) {
   const [filter, setFilter] = useState('');
   const shown = report.sections.filter(s => [s.title, s.body, s.path, s.topic].join(' ').toLowerCase().includes(filter.toLowerCase()));
   return <div className="k-report">
-    <div className="k-meta">{labels[report.provider]} · {short(report.hash)} · {when(report.date)} · {report.coverage} samples</div>
+    <div className="k-meta">{labels[report.provider]} · {short(report.hash)} · {when(report.date)} · {report.coverage} {report.coverage === 1 ? 'sample' : 'samples'}</div>
     <p className="k-intro">{report.overview}</p>
     <small>AI interpretation of selected excerpts. References are checked for location. Verify the claims against the source.</small>
     {report.sections.length > 3 && <SearchField value={filter} onValueChange={setFilter} placeholder="Find in this guide" aria-label="Find in this guide" />}
@@ -30,10 +30,15 @@ export function Guide({ report, cite }) {
 }
 
 export function Source({ item, close }) {
+  const excerpt = useRef(null);
+  useLayoutEffect(() => {
+    const active = excerpt.current?.querySelector('[data-active]');
+    if (active) active.scrollIntoView({ block: 'center' });
+  }, [item]);
   return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-    <DialogFrame id="knowledge-source" title="Source reference" description={item.name + ' · ' + short(item.hash)}>
-      <pre className="k-source">{item.lines.map((line, i) => <span key={i} data-active={i + item.first === item.line || undefined}>
-        <b>{i + item.first}</b>{line + '\n'}</span>)}</pre>
+    <DialogFrame id="knowledge-source" title="Source reference" description={item.name + ' · Line ' + item.line + ' · ' + short(item.hash)}>
+      <pre ref={excerpt} className="k-source" tabIndex={0} aria-label="Source excerpt">{item.lines.map((line, i) => <span key={i} data-active={i + item.first === item.line || undefined}>
+        <b>{i + item.first}</b><code>{line || ' '}</code></span>)}</pre>
       <small>Committed excerpt. Long lines may be shortened and sensitive values masked.</small>
     </DialogFrame>
   </Dialog.Root>;
@@ -41,7 +46,7 @@ export function Source({ item, close }) {
 
 export function Timeline({ record, more, commits, busy, exhausted }) {
   const [history, change] = useState('git');
-  const impacts = new Map(record.ledger.flatMap(row => row.changes.map(c => [c.hash, c.impact])));
+  const impacts = new Map([...record.ledger].reverse().flatMap(row => row.changes.map(c => [c.hash, c.impact])));
   return <>
     <div className="controls k-tools">
       <Button aria-pressed={history === 'git'} onClick={() => change('git')}>Commits</Button>
@@ -49,6 +54,7 @@ export function Timeline({ record, more, commits, busy, exhausted }) {
     </div>
     {history === 'git' ? <>
       <p>Current branch, following the first parent of each merge.</p>
+      {!commits.length && <p className="empty">No commits in this scan.</p>}
       {commits.map(entry => <div key={entry.hash} className="k-commit">
         <GitCommitHorizontal size={17} aria-hidden="true" />
         <div><strong>{entry.subject || 'Untitled commit'}</strong>
@@ -83,7 +89,7 @@ export function MapView({ record, records, repos, choose, busy }) {
         {repo ? <Action icon={ArrowRight} disabled={busy} onClick={() => choose(repo.directory)}>{name} · {repo.name}</Action> : <span>{name}</span>}
       </div>)}
     </div>
-    {!visible.length && <p>No matching dependencies in this manifest.</p>}
+    {!visible.length && <p>{links.length ? 'No dependencies match this filter.' : 'This manifest lists no runtime or peer dependencies.'}</p>}
     <small>{pkg.file} · {short(record.hash)}</small>
   </div>;
 }

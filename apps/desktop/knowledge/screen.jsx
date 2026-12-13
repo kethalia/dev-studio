@@ -10,6 +10,7 @@ const stale = (repo, record) => record && repo.head !== record.hash;
 function status(repo, record) {
   if (!record) return 'Not scanned';
   if (stale(repo, record)) return 'Scan needed';
+  if (!record.eligible) return 'No eligible files';
   if (!record.report) return 'Ready to analyze';
   if (record.next.mode === 'reset') return 'History changed';
   if (record.next.pending) return record.next.pending + ' new';
@@ -27,12 +28,15 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
   const [clients, setClients] = useState(null);
   const [source, setSource] = useState(null);
   const [tab, setTab] = useState('guide');
-  const [question, ask] = useState('');
+  const [drafts, setDrafts] = useState({});
   const [extra, setExtra] = useState([]);
   const [exhausted, exhaust] = useState(false);
   const stop = useRef(false);
   const key = JSON.stringify(repos.map(r => [r.directory, r.branch, r.remoteKey]));
   const repo = repos.find(r => r.directory === directory) ?? repos[0];
+  const identity = JSON.stringify([repo?.directory, repo?.branch, repo?.remoteKey]);
+  const question = drafts[identity] ?? '';
+  const ask = text => setDrafts(previous => ({ ...previous, [identity]: text }));
   const record = records[repo?.directory];
   const refresh = !record || stale(repo, record);
   const locked = Boolean(busy || loading);
@@ -45,16 +49,17 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
       .catch(issue => { if (live) setError(cleanError(issue)); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [api, key, active]);
-  useEffect(() => { setExtra([]); exhaust(false); }, [repo?.directory, record?.hash]);
+  useEffect(() => { setExtra([]); exhaust(false); }, [identity, record?.hash]);
   useEffect(() => {
-    if (packet && (repo?.directory !== packet.repo.directory || repo?.branch !== packet.repo.branch)) {
+    if (packet && (repo?.directory !== packet.repo.directory || repo?.branch !== packet.repo.branch || repo?.remoteKey !== packet.repo.remoteKey)) {
       setPacket(null);
       void api.cancel();
     }
   }, [packet, repo, api]);
 
   function choose(next) {
-    select(next); setTab('guide'); setError(''); ask('');
+    select(next); setTab('guide'); setError('');
+    window.scrollTo(0, 0);
   }
   async function job(label, work) {
     if (locked) return;
@@ -83,7 +88,8 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
           setRecords(all => ({ ...all, [target.directory]: saved }));
         } catch (issue) { if (!stop.current) failed.push(target.name + ' · ' + cleanError(issue)); }
       }
-      if (failed.length) setError(failed.join('\n'));
+      if (stop.current) setError('Scan stopped. Completed scans are saved on this Mac.');
+      else if (failed.length) setError(failed.join('\n'));
     });
   }
 
@@ -106,7 +112,9 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
       const saved = await api.execute('submit', repo.directory, options);
       setRecords(all => ({ ...all, [repo.directory]: saved }));
       setTab(packet.question ? 'ask' : 'guide');
-      ask(''); setPacket(null);
+      if (packet.question) ask('');
+      setPacket(null);
+      window.scrollTo(0, 0);
     });
   }
   function cite(hash, section) {
@@ -125,8 +133,8 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
     </Header>
     {!packet && busy && <div className="k-progress" role="status">{busy}<Button onClick={cancel}>Stop</Button></div>}
     {!packet && error && <output className="k-error" role="alert">{error}</output>}
-    {!repo ? <div className="k-start">
-      <Blank title={loading ? 'Loading projects…' : 'Add a local project first'} icon={FolderGit2}>
+    {loading && !record ? <div className="k-start" role="status"><Blank title="Loading library…">Reading saved project guides on this Mac.</Blank></div> : !repo ? <div className="k-start">
+      <Blank title="Add a local project first" icon={FolderGit2}>
         Clone a GitHub or GitLab repository in Projects, or add an existing project folder in Settings.
       </Blank><Button onClick={openProjects}>Open Projects</Button>
     </div> : <div className="k-layout">
@@ -143,7 +151,7 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
       </aside>
       <section className="k-page">
         <div className="k-top">
-          <div><h2>{repo.name}</h2><div className="k-meta"><GitBranch size={13} />{repo.branch} · {repo.head?.slice(0, 9) ?? 'No commit'}</div></div>
+          <div><h2>{repo.name}</h2><div className="k-meta"><GitBranch size={13} />{repo.branch === '(detached)' ? 'No branch selected' : repo.branch} · {repo.head?.slice(0, 9) ?? 'No commit'}</div></div>
           {refresh ? <Action icon={ScanLine} className="primary" disabled={locked} onClick={() => scan([repo])}>
             {record ? 'Scan changes' : 'Scan project'}</Action> :
             <Action icon={BookOpen} className="primary" disabled={locked || !record.eligible} onClick={() => prepare()}>
@@ -177,32 +185,34 @@ export function KnowledgeScreen({ api, repos, active, openProjects }) {
                     'You can still read commit history. Binary, generated, private and oversized files are excluded.'}
                 </Blank>
               </> : <>
-                {record.next.pending > 0 && <p className="k-warning">{record.next.pending} new commits since this guide. Review up to 12 at a time.</p>}
-                <Guide report={record.report} cite={cite} />
+                {record.next.pending > 0 && <p className="k-warning">{record.next.pending} new {record.next.pending === 1 ? 'commit' : 'commits'} since this guide. Review up to 12 at a time.</p>}
+                <Guide key={identity + record.report.date} report={record.report} cite={cite} />
               </>}
             </Tabs.Panel>
-            <Tabs.Panel value="map"><MapView key={repo.directory} records={records} repos={repos} record={record} choose={choose} busy={locked} /></Tabs.Panel>
-            <Tabs.Panel value="history"><Timeline key={repo.directory} record={record} commits={commits} busy={locked} exhausted={exhausted}
+            <Tabs.Panel value="map"><MapView key={identity + record.hash} records={records} repos={repos} record={record} choose={choose} busy={locked} /></Tabs.Panel>
+            <Tabs.Panel value="history"><Timeline key={identity + record.hash} record={record} commits={commits} busy={locked} exhausted={exhausted}
               more={() => job('Reading history…', async () => {
                 const earlier = await api.execute('history', repo.directory, { skip: commits.length });
                 setExtra([...extra, ...earlier]); exhaust(earlier.length < 40);
               })} /></Tabs.Panel>
             <Tabs.Panel value="ask">
               <h3>Ask about this revision</h3>
+              <p>{!record.eligible ? 'There are no eligible files for a cited answer.' : refresh ? 'Scan the latest changes before asking.' :
+                'You can review the source files and choose a work client before sending.'}</p>
               <textarea aria-label="Engineering question" maxLength={1000} rows={3} value={question} onChange={e => ask(e.target.value)}
                 placeholder="How does an order reach the database? Which parts would change if we added a retry?" />
-              <Action icon={ArrowRight} disabled={!question.trim() || refresh || locked} onClick={() => prepare(question)}>Review question…</Action>
+              <Action icon={ArrowRight} disabled={!question.trim() || refresh || locked || !record.eligible} onClick={() => prepare(question)}>Review question…</Action>
               {record.questions.map((answer) => <div key={answer.date} className="k-answer">
                 <h3>{answer.question}</h3><Guide report={answer} cite={cite} />
               </div>)}
             </Tabs.Panel>
           </Tabs.Root>
           <footer className="k-bottom"><small>Saved on this Mac · {record.hash.slice(0, 9)}</small>
-            <Confirm trigger="Clear project data…" title="Clear this branch’s knowledge?" disabled={locked} className="quiet"
-              description="Removes local scans, guides, questions and the analysis log for this branch. Your project files stay in place."
+            <Confirm trigger="Clear project data…" title="Clear this branch’s knowledge?" disabled={locked} className="quiet destructive-icon"
+              description={'Removes local scans, guides, questions and the analysis log for ' + repo.name + ' on ' + repo.branch + '. Your project files stay in place.'}
               destructive action="Clear data" confirm={() => job('Clearing…', async () => {
                 await api.execute('forget', repo.directory);
-                setRecords(all => ({ ...all, [repo.directory]: null })); setTab('guide');
+                setRecords(all => ({ ...all, [repo.directory]: null })); ask(''); setTab('guide');
               })} />
           </footer>
         </>}

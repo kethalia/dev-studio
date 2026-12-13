@@ -2,15 +2,19 @@
 
 Dev Studio is a local-first workstation dashboard for Apple-silicon Macs.
 
+See the [roadmap](ROADMAP.md) for quality checks and planned Knowledge work.
+
 ## Run locally
 
 Install Node.js and Git, then run `npm ci` and `npm start` from the workspace root. Run `npm test` to exercise Git workflows against disposable repositories and check shell edits, nvm arguments, and release feeds. The shell tests require zsh.
+
+Run `npm run test:ui` with Google Chrome installed, or set `CHROMIUM_PATH` to a Chromium executable. Playwright exercises the built renderer with synthetic local data at standard and narrow window sizes. It blocks external requests and substitutes the desktop API, so these checks cannot change your software, repositories or shell settings.
 
 `npm run package:mac` builds an ARM64 app bundle in `dist/Dev Studio-darwin-arm64`. On macOS this command ad hoc signs and verifies the local development build using the system codesign tool. It uses no Apple developer account or certificate. A cross-build from Linux skips this signing step.
 
 ## Desktop features
 
-- **Projects** groups local Git repositories by what needs attention. Use a GitHub, GitLab, or other Git clone link, check for changes, or download updates. Use **Select projects** for bulk downloads. Actions apply to explicit selections, including any hidden by search. Otherwise they apply to the shown projects. Review the folder list before downloading. Use **Settings → Project folders** to scan multiple folders and choose the default for new clones. Dev Studio starts with `~/Projects`. New clones preserve the GitLab namespace inside the folder selected in the clone dialog. Downloads fast-forward clean tracking branches and report why other projects were skipped. Local status checks run once a minute while the app window is visible. Change the interval in **Settings → Project folders → Local status checks**.
+- **Projects** groups local Git repositories by what needs attention. Use a GitHub, GitLab, or other Git clone link, check for changes, or download updates. Use **Select projects** for bulk downloads. In selection mode, actions apply only to checked folders, including those hidden by search. Clearing the selection disables both bulk actions. Outside selection mode, online checks apply to the shown projects. Review the folder list before downloading. Use **Settings → Project folders** to scan multiple folders and choose the default for new clones. Dev Studio starts with `~/Projects`. New clones preserve the GitLab namespace inside the folder selected in the clone dialog. Downloads fast-forward clean tracking branches and report why other projects were skipped. Local status checks run once a minute while the app window is visible. Change the interval in **Settings → Project folders → Local status checks**.
 - **Project storage** measures allocated space per checkout and shows the free space on the default clone drive. The GitHub tab lists repositories available to your signed-in GitHub CLI account. Install `gh` and run `gh auth login --hostname github.com` to connect. The GitLab tab uses the default host and Git protocol from your existing `glab` login. Its catalog includes projects you’re a member of. Open **Storage details** for the estimated extra space and total. The projected total uses both providers’ reported sizes for repositories you haven’t cloned. GitLab projects without accessible size statistics are marked unavailable. Working files and local build artifacts can make clones larger.
 - Turn on **Notify me** for individual projects. Dev Studio checks them every three minutes while it runs, including from the macOS menu bar.
 - **Tools** shows locally installed tools and update availability. **Apps** covers VS Code and iTerm2. The version picker shows Homebrew upgrades and version-specific publisher releases when available.

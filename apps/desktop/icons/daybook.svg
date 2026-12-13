@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="cover" x2=".32" y2="1">
+      <stop stop-color="#ffac69"/>
+      <stop offset=".48" stop-color="#ed713c"/>
+      <stop offset="1" stop-color="#aa3517"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff5c9"/>
+      <stop offset=".6" stop-color="#ffffff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#692714" stop-opacity=".45"/>
+    </linearGradient>
+    <filter id="shadow" x="-.25" y="-.25" width="1.5" height="1.5">
+      <feGaussianBlur stdDeviation="15"/>
+    </filter>
+    <g id="pages" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M253 389 512 249 771 389 512 529Z" stroke-width="31"/>
+      <path d="M253 506 512 646 771 506M253 623 512 763 771 623" stroke-width="60" fill="none"/>
+    </g>
+  </defs>
+  <rect x="108" y="129" width="808" height="808" rx="182" opacity=".24" filter="url(#shadow)"/>
+  <rect x="102" y="102" width="820" height="820" rx="188" fill="url(#cover)"/>
+  <rect x="107" y="107" width="810" height="810" rx="183" fill="none" stroke="url(#edge)" stroke-width="10"/>
+  <use href="#pages" transform="translate(0 16)" stroke="#782009" fill="#782009" opacity=".48" filter="url(#shadow)"/>
+  <use href="#pages" stroke="#fff9ee" fill="#fff9ee"/>
+</svg>

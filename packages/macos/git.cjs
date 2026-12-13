@@ -34,7 +34,7 @@ async function status(directory) {
   const markersPresent = await Promise.all(markers.split('\n').map(marker =>
     fs.access(path.resolve(directory, marker)).then(() => true, () => false)));
   return {
-    directory, branch, upstream, remote, dirty: records.some(record => !record.startsWith('# ')),
+    directory, branch, head: header('oid') === '(initial)' ? null : header('oid'), upstream, remote, dirty: records.some(record => !record.startsWith('# ')),
     inProgress: markersPresent.some(Boolean), ahead: Number(counts?.[1] ?? 0), behind: Number(counts?.[2] ?? 0),
     trackingAvailable: Boolean(counts),
     upstreamCommit: counts ? await git(directory, 'rev-parse', '--verify', '@{upstream}^{commit}') : null

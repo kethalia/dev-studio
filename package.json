@@ -8,6 +8,7 @@
   "scripts": {
     "start": "npm run start --workspace @dev-studio/desktop",
     "test": "node --test test/*.test.cjs",
+    "updates:keygen": "node scripts/update-keys.cjs",
     "package:mac": "node scripts/package-mac.mjs",
     "sync:icons": "node scripts/sync-icons.mjs",
     "build:ui": "node scripts/build-ui.mjs",
@@ -16,7 +17,7 @@
   },
   "productName": "Dev Studio",
   "main": "apps/desktop/main.cjs",
-  "version": "0.8.0",
+  "version": "0.8.6",
   "devDependencies": {
     "@base-ui/react": "1.9.0",
     "@electron/packager": "^19.0.0",

@@ -71,7 +71,7 @@ function registerSoftware(publish) {
     const interval = setInterval(refresh, 6 * 60 * 60 * 1000);
     app.once('before-quit', () => { clearTimeout(first); clearInterval(interval); });
   }
-  return { start, mutate };
+  return { start, mutate, changing: () => changing };
 }
 
 module.exports = { registerSoftware };

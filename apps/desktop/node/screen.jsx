@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Accordion } from '@base-ui/react/accordion';
 import { Button } from '@base-ui/react/button';
 import { Input } from '@base-ui/react/input';
-import { ChevronRight, CircleCheck, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, Trash2 } from 'lucide-react';
 import { Action, cleanError, Confirm, Disclosure, Header, IconButton, TickBox } from '../ui.jsx';
 
 function groupVersions(releases, installed, onlyInstalled) {
@@ -56,27 +56,33 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
           {[...minors].map(([minor, patches]) => {
             const minorKey = 'minor-' + minor;
             return <VersionItem key={minorKey} value={minorKey} className="version-minor" label={minor}
-              detail={installedIn(patches) ? 'Installed' : patches.length + (patches.length === 1 ? ' release' : ' releases')}>
+              detail={installedIn(patches) ? installedIn(patches) + ' installed' : patches.length + (patches.length === 1 ? ' release' : ' releases')}>
               {patches.map(entry => {
                 const version = entry.version;
                 const currentDefault = version === state.defaultVersion;
                 const present = installed.has(version);
                 const label = 'Node.js ' + version.slice(1);
                 const detail = currentDefault ? 'Terminal default' : present ? 'Installed' : entry.lts ? entry.lts + ' support release' : '';
-                return <div key={version} data-version={'patch-' + version} className="version-patch">
+                function apply(event, action, progress, ...args) {
+                  // The action is replaced when the installation or default changes.
+                  event.currentTarget.closest('.version-patch').focus();
+                  void change(action, progress, ...args);
+                }
+                return <div key={version} data-version={'patch-' + version} className="version-patch"
+                  role="group" tabIndex={-1} aria-label={label}>
                   <div><strong>{version.slice(1)}</strong>{detail && <small>{detail}</small>}</div>
                   <div className="controls patch-actions">
                     {present ? <>
-                      <IconButton icon={CircleCheck} label={'Use ' + label + ' by default'} disabled={busy || currentDefault}
-                        onClick={() => void change('setAlias', 'Changing the default version…', 'default', version)} />
+                      {!currentDefault && <Button disabled={busy} aria-label={'Use ' + label + ' by default'}
+                        onClick={event => apply(event, 'setAlias', 'Changing the default version…', 'default', version)}>Make default</Button>}
                       {currentDefault ? <IconButton icon={Trash2} label={'Remove ' + label} destructive disabled
                         tooltip="Choose another default version before removing this one" /> :
                         <Confirm trigger={<Trash2 size={16} aria-hidden="true" />} className="icon-button row-icon destructive-icon"
                           aria-label={'Remove ' + label} tooltip={'Remove ' + label} title={'Remove ' + label + '?'}
                           description="This removes the installed version from this Mac." action="Remove" destructive disabled={busy}
                           confirm={() => void change('uninstall', 'Removing Node.js…', version)} />}
-                    </> : <IconButton icon={Download} label={'Install ' + label} disabled={busy}
-                      onClick={() => void change('install', 'Installing ' + label + '…', version)} />}
+                    </> : <Action icon={Download} aria-label={'Install ' + label} disabled={busy}
+                      onClick={event => apply(event, 'install', 'Installing ' + label + '…', version)}>Install</Action>}
                   </div>
                 </div>;
               })}
@@ -136,7 +142,7 @@ export function NodeScreen({ api, active }) {
   const catalogPending = useRef(false);
   const loaded = useRef(false);
 
-  async function run(action, progress) {
+  async function run(action, progress, success = '') {
     if (pending.current) return false;
     pending.current = true;
     setBusy(true);
@@ -145,7 +151,7 @@ export function NodeScreen({ api, active }) {
       const next = await action();
       loaded.current = true;
       setState(next);
-      setMessage(next.available ? '' : 'Install nvm and make it available in your terminal to manage Node.js here.');
+      setMessage(next.available ? success : 'Install nvm and make it available in your terminal to manage Node.js here.');
       return next.available;
     } catch (error) {
       setMessage(cleanError(error));
@@ -170,14 +176,18 @@ export function NodeScreen({ api, active }) {
   }
 
   useEffect(() => {
-    if (!active || loaded.current) return;
-    load();
+    if (!active) return;
+    if (!loaded.current) load();
+    else void run(api.nvm.inspect, 'Refreshing installed versions…');
   }, [active]);
 
-  const change = (action, progress, ...args) => run(() => api.nvm.change(action, ...args), progress);
+  const change = (action, progress, ...args) => run(() => api.nvm.change(action, ...args), progress,
+    action === 'install' ? 'Installed Node.js ' + args[0] + '.' :
+      action === 'uninstall' ? 'Removed Node.js ' + args[0] + '.' :
+      action === 'setAlias' && args[0] === 'default' ? 'New terminals will use ' + args[1] + '.' : 'Version shortcuts updated.');
 
   return <>
-    <Header id="node-title" title="Node.js versions" description="Install a version for a project or choose what new terminals use.">
+    <Header id="node-title" title="Node.js versions" description="Install versions side by side. Choose “Make default” to change what new terminals use.">
       <Button id="nvm-refresh" disabled={busy || catalogBusy} onClick={load}>Refresh versions</Button>
     </Header>
     <output id="nvm-message" aria-live="polite">

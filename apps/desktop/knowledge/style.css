@@ -81,12 +81,15 @@
 .k-source b { flex: none; display: inline-block; width: 45px; text-align: right; padding-right: 12px; color: var(--muted); user-select: none; }
 .k-source span[data-active] { background: var(--selected); }
 #knowledge-review textarea, .k-page textarea { display: block; margin: 12px 0; }
-#knowledge-review { padding-bottom: 0; scroll-padding-block: 12px 80px; }
-#knowledge-review textarea { margin-top: 0; min-height: 112px; }
+#knowledge-review { padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+#knowledge-review > p { max-height: 10vh; overflow: auto; }
+#knowledge-review > :not(.k-review-body) { flex-shrink: 0; }
+.k-review-body { min-height: 0; overflow-y: auto; margin: 0 -24px; padding: 4px 24px 12px; scroll-padding-block: 10px; }
+#knowledge-review textarea { margin: 0; min-height: 96px; }
 #knowledge-review .advanced { margin-top: 10px; }
 #knowledge-review .k-samples label { cursor: pointer; border-radius: 5px; }
 #knowledge-review .k-samples label:hover { background: var(--section); }
-.k-review-footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); background: var(--canvas); padding: 14px 24px 18px; margin: 12px -24px 0; z-index: 1; }
+.k-review-footer { border-top: 1px solid var(--line); background: var(--canvas); padding: 14px 24px 18px; margin: 0 -24px; }
 .k-review-footer .dialog-actions { margin-top: 0; }
 #knowledge-review .k-review-footer p { max-height: 18vh; overflow: auto; margin: 0 0 10px; }
 .k-approval { cursor: pointer; }

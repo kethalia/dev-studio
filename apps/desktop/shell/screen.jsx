@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
+import { Dialog } from '@base-ui/react/dialog';
 import { Tabs } from '@base-ui/react/tabs';
 import { readSettings } from '../../../packages/core/zsh-settings.cjs';
 import { Input } from '@base-ui/react/input';
-import { Check, ExternalLink, SquareTerminal } from 'lucide-react';
-import { Action, cleanError, Confirm, Feedback, Header, SearchField, TickBox } from '../ui.jsx';
+import { Check, ExternalLink, SquareTerminal, ZoomIn } from 'lucide-react';
+import { Action, cleanError, Confirm, DialogFrame, Feedback, Header, IconButton, SearchField, TickBox, TooltipLabel } from '../ui.jsx';
 import { shellCatalog } from './catalog.js';
 
 const fields = [
@@ -21,18 +22,37 @@ function DocLink({ children, url, open }) {
   return <Action icon={ExternalLink} className="link-button" onClick={() => open(url)}>{children}</Action>;
 }
 
-function ThemeImage({ theme }) {
+function ThemeCard({ theme, chosen, busy, onChange, open }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  if (!theme.preview || failed) return <span className="terminal-preview preview-missing">
-    <SquareTerminal size={20} aria-hidden="true" />
-    {failed ? 'Preview unavailable' : 'No official preview'}
-  </span>;
-  return <span className="terminal-preview">
-    {!loaded && <span>Loading preview…</span>}
-    <img loading="lazy" alt={'Official ' + theme.title + ' preview'} src={theme.preview} referrerPolicy="no-referrer"
-      onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-  </span>;
+  const zoom = 'Enlarge ' + theme.title + ' preview';
+  return <article className={'theme' + (chosen ? ' chosen' : '')}>
+    <Button className="theme-choice" data-theme={theme.id} aria-label={'Choose ' + theme.title} aria-pressed={chosen}
+      disabled={busy} onClick={() => onChange(theme.id)}>
+      {!theme.preview || failed ? <span className="terminal-preview preview-missing">
+        <SquareTerminal size={20} aria-hidden="true" />
+        {failed ? 'Preview unavailable' : 'No official preview'}
+      </span> : <span className="terminal-preview">
+        {!loaded && <span>Loading preview…</span>}
+        <img loading="lazy" alt={'Official ' + theme.title + ' preview'} src={theme.preview} referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
+      </span>}
+      <strong>{theme.title}{chosen && <Check size={16} aria-hidden="true" />}</strong>
+      {theme.description && <small>{theme.description}</small>}
+    </Button>
+    <div className="theme-links">
+      {loaded && <Dialog.Root>
+        <TooltipLabel label={zoom}>
+          <Dialog.Trigger aria-label={zoom} className="icon-button"><ZoomIn size={16} aria-hidden="true" /></Dialog.Trigger>
+        </TooltipLabel>
+        <DialogFrame title={theme.title} id={'theme-preview-' + theme.id}>
+          <img className="theme-full" alt={'Official ' + theme.title + ' preview'} src={theme.preview} referrerPolicy="no-referrer" />
+          {theme.description && <p>{theme.description}</p>}
+        </DialogFrame>
+      </Dialog.Root>}
+      <IconButton label={'Theme details for ' + theme.title} icon={ExternalLink} onClick={() => open(theme.url)} />
+    </div>
+  </article>;
 }
 
 function Themes({ value, original, busy, onChange, open }) {
@@ -51,14 +71,8 @@ function Themes({ value, original, busy, onChange, open }) {
       <SearchField id="theme-search" className="catalog-search" value={query} onValueChange={text => { setQuery(text); setLimit(12); }}
         aria-label="Find a theme" placeholder="Find a theme" />
       <div className="theme-grid" id="theme-list" role="group" aria-label="Terminal themes">
-        {shown.slice(0, limit).map(theme => <article key={theme.id} className={'theme' + (theme.id === value ? ' chosen' : '')}>
-          <Button className="theme-choice" data-theme={theme.id} aria-label={'Choose ' + theme.title} aria-pressed={theme.id === value} disabled={busy}
-            onClick={() => onChange(theme.id)}>
-            <ThemeImage theme={theme} /><strong>{theme.title}{theme.id === value && <Check size={16} aria-hidden="true" />}</strong>
-            {theme.description && <small>{theme.description}</small>}
-          </Button>
-          <DocLink url={theme.url} open={open}>Theme details</DocLink>
-        </article>)}
+        {shown.slice(0, limit).map(theme => <ThemeCard key={theme.id} theme={theme} chosen={theme.id === value}
+          busy={busy} onChange={onChange} open={open} />)}
         {!shown.length && <p className="empty">No themes match your search.</p>}
       </div>
       {shown.length > limit && <Button className="catalog-more" onClick={() => setLimit(limit + 12)}>Show more themes</Button>}
@@ -102,7 +116,7 @@ function PluginPicker({ value, original, busy, onChange, open }) {
               <small id={'plugin-desc-' + plugin.id}>{plugin.description}</small>
             </div>
           </div>
-          <DocLink url={plugin.url} open={open}>Plugin details</DocLink>
+          <IconButton label={'Plugin details for ' + plugin.title} icon={ExternalLink} onClick={() => open(plugin.url)} />
         </div>)}
         {!matches.length && <p className="empty">{onlyEnabled && !query ? 'No catalog plugins are enabled.' : 'No plugins match this filter.'}</p>}
         {custom.length > 0 && <p className="empty">Custom plugins enabled · {custom.join(', ')}</p>}
@@ -148,6 +162,7 @@ function AdvancedShell({ state, contents, setContents, settings, fieldValues, se
 function ConfigurationHistory({ state, busy, changed, restore, api }) {
   const [comparison, setComparison] = useState(null);
   const snapshots = state.snapshots ?? [];
+  useEffect(() => setComparison(null), [state]);
   async function compare(id) {
     if (comparison?.id === id) return setComparison(null);
     setComparison({ id, loading: true });
@@ -173,7 +188,7 @@ function ConfigurationHistory({ state, busy, changed, restore, api }) {
             <Confirm trigger="Restore…" aria-label={'Restore configuration from ' + date} title="Restore this configuration?"
               description={'Restore the .zshrc saved on ' + date + '. Dev Studio will save a copy of the current file first.' +
                 (changed ? ' This will also discard your unsaved edits.' : '')}
-              action="Restore configuration" destructive={changed} disabled={busy} confirm={() => restore(snapshot.id)} />
+              action="Restore configuration" destructive={changed} disabled={busy || comparison?.loading} confirm={() => restore(snapshot.id)} />
           </div>
           {comparison?.id === snapshot.id && (comparison.loading || comparison.error ?
             <output role="status">{comparison.error || 'Reading saved configuration…'}</output> :
@@ -304,8 +319,8 @@ export function ShellScreen({ api, active, onDirtyChange }) {
           <ConfigurationHistory key={state.revision} api={api.shell} state={state} busy={busy} changed={changed} restore={restore} />
         </Tabs.Panel>
       </Tabs.Root>
-      <div className="save-bar" data-dirty={changed || undefined}>
-        <p aria-live="polite">{draft ? 'Apply or reset the fields in File preview to continue.' : changed ? changeSummary(state.settings, settings) : 'No unsaved changes.'}</p>
+      <div className="save-bar" hidden={!changed}>
+        <p aria-live="polite">{draft ? 'Apply or reset the fields in File preview to continue.' : changeSummary(state.settings, settings)}</p>
         <div className="controls">
           <Confirm id="shell-reset" trigger="Discard edits…" title="Discard unsaved terminal settings?"
             description="This restores the preview to the last loaded configuration. The file on disk stays unchanged."

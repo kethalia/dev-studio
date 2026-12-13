@@ -8,9 +8,9 @@ import { Input } from '@base-ui/react/input';
 import { Tabs } from '@base-ui/react/tabs';
 import { Select } from '@base-ui/react/select';
 import { ArrowDownToLine, Bell, BellRing, Check, ChevronDown, CircleCheck, CloudOff, GitBranch,
-  Link2, PencilLine, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+  Link2, PencilLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import { formatSize, RemoteProjects, StorageSummary } from './storage.jsx';
-import { cleanError, Confirm, DialogFrame, Disclosure, Header, IconButton, TickBox } from '../ui.jsx';
+import { cleanError, Confirm, DialogFrame, Disclosure, Header, Action, IconButton, SearchField, TickBox } from '../ui.jsx';
 
 const providers = [
   { id: 'github', label: 'GitHub' },
@@ -188,6 +188,9 @@ function ProjectRow({ repo, size, selected, selecting, busy, onSelect, onWatch, 
 export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = null }) {
   const [snapshot, setSnapshot] = useState(sample);
   const [query, setQuery] = useState('');
+  const [focus, setFocus] = useState(null);
+  const focusedPath = focus?.directory;
+  const [remoteQueries, setRemoteQueries] = useState({});
   const [tab, setTab] = useState('local');
   const [requested, setRequested] = useState(null);
   const [storageResult, setStorage] = useState(null);
@@ -202,7 +205,7 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const [busy, setBusy] = useState(!sample);
   const [message, setMessage] = useState(sample ? '' : 'Looking for projects…');
   const pending = useRef(!sample);
-  const search = useRef(null);
+  const showAll = useRef(null);
   const repos = snapshot?.repos ?? [];
   const folders = snapshot?.folders ?? [];
   const storageKey = snapshot ? JSON.stringify([snapshot.defaultFolder, repos.map(repo => repo.directory)]) : null;
@@ -216,10 +219,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
       project.remotes.some(remote => localRemotes.has(remote))).map(project => project.id))
   };
   const searchText = query.trim().toLowerCase();
-  const linkedProject = query.startsWith('/') && repos.some(repo => repo.directory === query) ? query : null;
+  const catalog = catalogs.find(provider => provider.id === tab);
+  const linkedProject = focusedPath || (query.startsWith('/') && repos.some(repo => repo.directory === query) ? query : null);
   const visible = repos.filter(repo => linkedProject ? repo.directory === linkedProject :
     [repo.name, repo.branch, repo.directory].some(value => value?.toLowerCase().includes(searchText)));
-  const scope = selecting ? 'selected' : query.trim() ? 'shown' : 'all';
+  const scope = selecting ? 'selected' : focusedPath || searchText ? 'shown' : 'all';
   const { targets, hiddenCount, groups } = projectTasks(visible, selected, selecting);
   const allVisibleSelected = visible.length > 0 && visible.every(repo => selected.has(repo.directory));
 
@@ -290,8 +294,9 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
     setReport([]);
     setMessage('');
     setTab('local');
-    setQuery(filter.directory);
-    const frame = requestAnimationFrame(() => search.current?.focus());
+    setQuery('');
+    setFocus(filter);
+    const frame = requestAnimationFrame(() => showAll.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [filter]);
 
@@ -314,6 +319,12 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
       pending.current = false;
       setBusy(false);
     }
+  }
+
+  function clearSearch() {
+    setQuery('');
+    setFocus(null);
+    document.getElementById('search')?.focus();
   }
 
   function selectVisible(checked) {
@@ -362,19 +373,22 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
               setSizeRevision(previous => previous + 1);
             }, 'Looking for projects…')} />
           <Button id="fetch" hidden={!repos.length} disabled={busy || !targets.length} onClick={() => operate('fetch', targets)}>
-            Check {scope === 'shown' ? 'results' : scope} online ({targets.length})
+            {scope === 'shown' ? 'Check online' : 'Check ' + scope + ' online'} ({targets.length})
           </Button>
         </>}
-        {snapshot && !folders.length && <Button className="primary" onClick={openFolders}>Set up folders…</Button>}
+        {catalog && <Action icon={RefreshCw} disabled={catalog.loading} onClick={() => void loadCatalog(tab)}>Refresh {catalog.label}</Action>}
+        {snapshot && !folders.length && (catalog || repos.length > 0) && <Button className="primary" onClick={openFolders}>Set up folders…</Button>}
         <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
           clone={(url, folder, online, path) => run(async () => {
             const next = online ? await api.cloneRemote(online.provider, online.id, folder) : await api.clone(url, folder);
             accept(next);
             stopSelecting();
             setTab('local');
-            setQuery(next.repos.some(repo => repo.directory === path) ? path : '');
+            setQuery('');
+            const found = next.repos.some(repo => repo.directory === path);
+            setFocus(found ? { directory: path, cloned: true } : null);
             window.scrollTo(0, 0);
-            return 'Project cloned to ' + path;
+            return found ? '' : 'Project cloned to ' + path;
           }, '', false)} />
       </div>
     </Header>
@@ -387,20 +401,23 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
           </Tabs.Tab>)}
           <Tabs.Indicator className="tab-line" />
         </Tabs.List>
-        {tab === 'local' && <div className="search-control"><Search size={16} aria-hidden="true" />
-          <Input ref={search} id="search" type="search" value={query} onValueChange={setQuery}
-            placeholder="Find a project" aria-label="Find a project" />
-          {query && <IconButton icon={X} label="Clear project search" onClick={() => { setQuery(''); search.current?.focus(); }} />}
-        </div>}
+        {catalog ? <SearchField key={tab} value={remoteQueries[tab] ?? ''}
+          onValueChange={value => setRemoteQueries(previous => ({ ...previous, [tab]: value }))}
+          aria-label={'Find a ' + catalog.label + ' repository'} placeholder={'Find on ' + catalog.label} /> :
+          <SearchField id="search" value={query} onValueChange={value => { setFocus(null); setQuery(value); }}
+            placeholder={focusedPath ? 'Find another project' : 'Find a project'} aria-label="Find a project" />}
       </div>
       <div className="project-board">
         <div>
-          {tab === 'local' && <output id="message" aria-live="polite">{message}</output>}
+          {tab === 'local' && snapshot && <output id="message" aria-live="polite">{message}</output>}
           {tab === 'local' && report.length > 0 && <Disclosure key={message} label="Operation details" className="report" panelClass="project-detail">
             {report.map(line => <p key={line}>{line}</p>)}
           </Disclosure>}
           <Tabs.Panel value="local">
-            {repos.length > 0 && <div className="controls bulk">
+            {focusedPath ? <div className="project-focus">
+              <div role="status"><strong>{focus.cloned ? 'Project cloned' : 'Showing one folder'}</strong><small>{focusedPath}</small></div>
+              <Button ref={showAll} onClick={clearSearch}>Show all projects</Button>
+            </div> : repos.length > 0 && <div className="controls bulk">
               {selecting ? <>
                 <label className="controls"><TickBox aria-label="Select all shown" disabled={!visible.length} checked={allVisibleSelected}
                   indeterminate={!allVisibleSelected && visible.some(repo => selected.has(repo.directory))}
@@ -422,9 +439,13 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
               </>}
             </div>}
             <div id="repos">
-              {!snapshot && !busy && <Button onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Retry scan</Button>}
+              {!snapshot && <div className="empty">
+                <strong>{busy ? 'Scanning project folders…' : 'Couldn’t scan project folders'}</strong>
+                <p role="status">{busy ? 'Checking local branches and changes.' : message}</p>
+                {!busy && <Button onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Retry scan</Button>}
+              </div>}
               {groups.filter(([, group]) => group.length).map(([title, group]) =>
-                <Disclosure key={title + (searchText ? '-filtered' : '')} defaultOpen className="project-group" panelClass="group-list"
+                <Disclosure key={title + (focusedPath || searchText ? '-filtered' : '')} defaultOpen className="project-group" panelClass="group-list"
                   label={<>{title}<span className="group-count">{group.length}</span></>}>
                   {group.map(repo => <ProjectRow key={repo.directory} repo={repo} size={bytesByDirectory.get(repo.directory)}
                     selected={selected.has(repo.directory)} selecting={selecting} busy={busy}
@@ -434,11 +455,12 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
                       await api.subscribe(repo.directory, checked);
                     }, 'Saving notification preference…')} />)}
                 </Disclosure>)}
-              {!visible.length && snapshot && <div className="empty"><p>{query ?
-                'No projects match your search.' : folders.length ?
-                  'Clone a project or add a folder that already contains projects.' : 'Choose Set up folders to tell Dev Studio where to find and save projects.'}</p>
-                {query && <Button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</Button>}
-                {!query && folders.length > 0 && <Button onClick={openFolders}>Manage project folders</Button>}
+              {!visible.length && snapshot && <div className="empty">
+                <strong>{focusedPath ? 'This folder is no longer in the scan.' : query ? 'No matching projects' : 'No local projects yet'}</strong>
+                {focusedPath ? null : query ? <Button onClick={clearSearch}>Clear search</Button> :
+                  <><p>{folders.length ? 'Clone a project or add a folder that contains Git projects.' :
+                    'Choose where Dev Studio should look for projects and save new clones.'}</p>
+                    <Button onClick={openFolders}>{folders.length ? 'Manage project folders' : 'Set up folders…'}</Button></>}
               </div>}
             </div>
             {Boolean(snapshot?.failures?.length) && <Disclosure label={'Unreadable locations (' + snapshot.failures.length + ')'}>
@@ -447,7 +469,7 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
           </Tabs.Panel>
           {catalogs.map(({ id, label, projects, loading, error }) => <Tabs.Panel key={id} value={id} keepMounted>
             <RemoteProjects label={label} projects={projects} loading={loading} error={error} cloned={cloned[id]}
-              hasFolder={folders.length > 0} busy={busy} refresh={() => void loadCatalog(id)}
+              hasFolder={folders.length > 0} busy={busy} query={remoteQueries[id] ?? ''}
               requestClone={project => setRequested({ project: { ...project, provider: id, label } })} />
           </Tabs.Panel>)}
         </div>

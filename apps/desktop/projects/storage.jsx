@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
-import { ArrowUpRight, Download, RefreshCw } from 'lucide-react';
-import { Action, DialogFrame, SearchField } from '../ui.jsx';
+import { ChevronRight, Download, RefreshCw } from 'lucide-react';
+import { Action, DialogFrame, Disclosure } from '../ui.jsx';
 
 const sizes = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -51,7 +51,10 @@ function Landscape() {
 
 export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
   storageError, localIncomplete, refresh, folder, scanFailed }) {
-  const available = catalogs.flatMap(catalog => catalog.projects?.filter(project => !cloned[catalog.id].has(project.id)) ?? []);
+  const sources = catalogs.map(catalog => ({ ...catalog,
+    available: catalog.projects?.filter(project => !cloned[catalog.id].has(project.id))
+  }));
+  const available = sources.flatMap(source => source.available ?? []);
   const remaining = estimatedSizes(available);
   const loaded = catalogs.some(catalog => catalog.projects);
   const incomplete = catalogs.filter(catalog => !catalog.projects || catalog.error);
@@ -68,24 +71,24 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
       <p>{loading ? 'Measuring disk usage…' : storageError ? 'Measurement failed' :
         scanFailed ? 'Scan unavailable' : localCount == null ? 'Waiting for scan' : 'across ' + localCount + (localCount === 1 ? ' project' : ' projects')}</p>
       {(localIncomplete || Boolean(storage?.unknown)) && <p>Partial measurement</p>}
-      {storage?.volume && <p className="free-space">{formatSize(storage.volume.available)} free on the default drive</p>}
+      {storage?.volume && <p className="free-space">{formatSize(storage.volume.available)} free on clone drive</p>}
       <Dialog.Root>
-        <Dialog.Trigger className="quiet">Storage details <ArrowUpRight size={15} aria-hidden="true" /></Dialog.Trigger>
+        <Dialog.Trigger className="quiet">Storage details <ChevronRight size={15} aria-hidden="true" /></Dialog.Trigger>
         <DialogFrame title="Project storage" id="storage-dialog"
-          description="Local usage covers all scan folders. The estimate adds only repositories you haven’t cloned.">
+          description="Totals include local projects and only the repositories still available to clone.">
           <div className="storage-heading">
-            <strong>Disk usage</strong>
+            <strong>Project sizes</strong>
             <Action icon={RefreshCw} disabled={loading || localCount === null} onClick={refresh}>Refresh disk usage</Action>
           </div>
           <dl className="storage-totals">
-            <StorageTotal label="On this Mac" data={storage} count={localCount}
+            <StorageTotal label="On this Mac" partial={localIncomplete} data={storage} count={localCount}
               fallback={loading ? 'Measuring disk usage…' : storageError} />
-            {catalogs.map(({ id, label, projects, loading, error }) => <StorageTotal key={id}
-              label={'All ' + label + ' repositories'} data={projects && estimatedSizes(projects)} count={projects?.length}
-              estimate fallback={loading ? 'Loading…' : error ? (projects ? 'Refresh failed' : 'List unavailable') : ''} />)}
-            <StorageTotal label="Extra for remaining clones" data={loaded ? remaining : null}
+            {sources.map(({ id, label, available, loading, error }) => <StorageTotal key={id}
+              label={label + ' to clone'} data={available && estimatedSizes(available)} count={available?.length}
+              estimate fallback={loading ? 'Loading…' : error ? (available ? 'Refresh failed' : 'List unavailable') : ''} />)}
+            <StorageTotal label="Extra for remaining clones" partial={incomplete.length > 0} data={loaded ? remaining : null}
               count={loaded ? available.length : null} estimate />
-            <StorageTotal label="Estimated total after cloning" data={projected}
+            <StorageTotal label="Total after cloning" total partial={localIncomplete || incomplete.length > 0} data={projected}
               count={loaded && localCount !== null ? localCount + available.length : null} estimate />
           </dl>
           {storage?.volume && <p>
@@ -93,35 +96,40 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
           </p>}
           {localIncomplete && <p>Some project locations couldn’t be read. Local and projected totals may be incomplete.</p>}
           {projected && incomplete.length > 0 && <p>Projected total uses the last available lists. {incomplete.map(catalog => catalog.label).join(' and ')} data may be incomplete.</p>}
-          <p>Remote sizes come from GitHub and GitLab. Actual clones can take more space.</p>
-          {storageError && <p>{storageError}</p>}
+          <p>Estimates exclude unknown sizes. Clones may take more space.</p>
+          {loaded && <Disclosure label="All repositories, including those already cloned">
+            <dl className="storage-totals">
+              {catalogs.map(({ id, label, projects }) => <StorageTotal key={id} label={label}
+                data={projects && estimatedSizes(projects)} count={projects?.length} estimate />)}
+            </dl>
+          </Disclosure>}
         </DialogFrame>
       </Dialog.Root>
     </div>
   </aside>;
 }
 
-function StorageTotal({ label, data, count, estimate, fallback }) {
+function StorageTotal({ label, data, count, estimate, fallback, total, partial }) {
   const value = data && (data.bytes > 0 || !data.unknown) ? formatSize(data.bytes) : '—';
-  return <div>
+  const details = [
+    count != null && count + (count === 1 ? ' project' : ' projects'),
+    data?.unknown && data.unknown + (data.unknown === 1 ? ' size unavailable' : ' sizes unavailable'),
+    fallback
+  ].filter(Boolean);
+  return <div className={total ? 'storage-total' : undefined}>
     <dt>{label}</dt>
-    <dd><strong>{estimate && value !== '—' ? '≈ ' + value : value}</strong></dd>
-    <dd>{count != null && count + (count === 1 ? ' project' : ' projects')}
-      {data?.unknown ? ' · ' + data.unknown + (data.unknown === 1 ? ' size unavailable' : ' sizes unavailable') : fallback ? (count != null ? ' · ' : '') + fallback : ''}</dd>
+    <dd><strong>{value !== '—' && Boolean(partial || data?.unknown) && <small>Partial </small>}
+      {estimate && value !== '—' ? '≈ ' + value : value}</strong></dd>
+    {details.length > 0 && <dd>{details.join(' · ')}</dd>}
   </div>;
 }
 
-export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, refresh, requestClone }) {
-  const [query, setQuery] = useState('');
+export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, query, requestClone }) {
   const [limit, setLimit] = useState(50);
+  useEffect(() => setLimit(50), [query]);
   const available = projects?.filter(project => !cloned.has(project.id)) ?? [];
   const visible = available.filter(project => project.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
-    <div className="controls toolbar">
-      <SearchField value={query} onValueChange={value => { setQuery(value); setLimit(50); }}
-        aria-label={'Find a ' + label + ' repository'} placeholder={'Find a ' + label + ' repository'} />
-      <Action icon={RefreshCw} disabled={loading} onClick={refresh}>Refresh {label}</Action>
-    </div>
     {error?.includes('auth login') && <div role="status" className="callout">
       <strong>Connect your {label} account</strong>
       <p>{error.startsWith('Install ') ? 'Install ' + label + ' CLI first. ' : ''}Open Terminal and run this command to sign in.</p>

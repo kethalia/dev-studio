@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
+const { app, clipboard, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
@@ -9,6 +9,8 @@ const { inventory } = require('../../packages/macos/tools.cjs');
 const { loadProjectFolders } = require('./projects/folders.cjs');
 const { loadAppearance } = require('./appearance/store.cjs');
 
+const { library } = require('../../packages/knowledge/library.cjs');
+const { providers } = require('../../packages/knowledge/providers.cjs');
 const { registerSoftware } = require('./software-main.cjs');
 const { registerLocalFeatures } = require('./local-features.cjs');
 
@@ -20,15 +22,23 @@ const software = registerSoftware(status => {
 });
 const startLocalFeatures = registerLocalFeatures(status => {
   if (window && !window.isDestroyed()) window.webContents.send('updates:changed', status);
-}, software.mutate);
+}, software.mutate, () => projectPending > 0 || software.changing() || knowledge.busy());
 let tray;
 let preferences;
 let appearance;
 let queue = Promise.resolve();
+let projectPending = 0;
 let polling = false;
 let timer;
 let localTimer;
 let scan = { repos: [], failures: [] };
+const knowledge = library(path.join(app.getPath('userData'), 'knowledge'), () => scan.repos);
+ipcMain.handle('knowledge:list', knowledge.list);
+ipcMain.handle('knowledge:providers', providers);
+ipcMain.handle('knowledge:execute', (_event, action, directory, options) => knowledge.execute(action, directory, options));
+ipcMain.handle('knowledge:copy', (_event, directory, id) => clipboard.writeText(knowledge.pending(directory, id)));
+ipcMain.handle('knowledge:cancel', knowledge.cancel);
+app.on('before-quit', knowledge.cancel);
 let subscriptions = new Set();
 const lastCheck = new Map();
 const checkErrors = new Set();
@@ -40,7 +50,8 @@ const catalogs = new Map([
 let storageRequest;
 
 function serialize(action) {
-  const task = queue.then(action);
+  projectPending++;
+  const task = queue.then(action).finally(() => { projectPending--; });
   queue = task.catch(() => {});
   return task;
 }
@@ -286,6 +297,12 @@ app.whenReady().then(async () => {
   await startLocalFeatures();
   await software.start();
   createWindow();
+  if (app.isPackaged && process.argv.includes('--dev-studio-update-failed')) {
+    void dialog.showMessageBox(window, {
+      type: 'warning', message: 'Dev Studio couldn’t finish updating.',
+      detail: 'Your previous version is running. Check the update source or contact your administrator.'
+    });
+  }
   if (process.platform === 'darwin') {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'trayTemplate.png'));
     icon.setTemplateImage(true);

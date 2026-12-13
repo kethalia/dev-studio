@@ -1,5 +1,3 @@
-const path = require('node:path');
-
 const cloneSegment = /^[a-z0-9_][a-z0-9_.-]*$|^\.[a-z0-9_-][a-z0-9_.-]*$/i;
 const githubName = /^[a-z0-9_][a-z0-9_.-]*\/[a-z0-9_.-]+$/i;
 
@@ -20,7 +18,7 @@ function cloneTarget(input) {
   if (segments.length < 2 || !segments.every(segment => cloneSegment.test(segment) && segment.toLowerCase() !== '.git')) {
     throw new Error('Enter a clone URL with an owner or group and project name.');
   }
-  return { remote, directory: path.join(...segments) };
+  return { remote, directory: segments.join('/') };
 }
 
 function githubProjectName(input) {

@@ -3,6 +3,10 @@
   color-scheme: light dark;
   color: var(--ink);
   background: var(--canvas);
+  --success: light-dark(#24634d, #93dfbc);
+  --danger: light-dark(#a42838, #ff9aab);
+  --panel: color-mix(in srgb, var(--canvas), var(--section) 52%);
+  --border: color-mix(in srgb, var(--line), var(--ink) 9%);
   --accent-text: var(--action);
   --hover: color-mix(in srgb, var(--selected) 62%, var(--paper));
   --dialog-overlay: light-dark(#21123260, #090b10bb);
@@ -77,19 +81,19 @@
   --attention: light-dark(#70430e, #f2c78f);
 }
 [data-palette="ember"] {
-  --canvas: light-dark(#fcf5f0, #241916);
-  --rail: light-dark(#f5e9e2, #2f211c);
-  --paper: light-dark(#fffdfb, #2e211d);
-  --section: light-dark(#f9ece5, #3b2a25);
+  --canvas: light-dark(#fdfbf7, #241916);
+  --rail: light-dark(#f2ede4, #2f211c);
+  --paper: light-dark(#faf7f1, #2e211d);
+  --section: light-dark(#f5f0e9, #3b2a25);
   --line: light-dark(#e8dbd2, #533e36);
-  --ink: light-dark(#37251e, #fff1e9);
+  --ink: light-dark(#322e27, #fff1e9);
   --muted: light-dark(#736156, #d5bbb0);
-  --action: light-dark(#a0492a, #ffbc9b);
+  --action: light-dark(#ad431b, #ffbc9b);
   --on-action: light-dark(#ffffff, #442013);
   --action-hover: light-dark(#87371c, #ffd0b6);
-  --selected: light-dark(#f7ded0, #51362c);
+  --selected: light-dark(#f5dfce, #51362c);
   --check-border: light-dark(#9e7869, #907668);
-  --check-surface: light-dark(#fffdfb, #332620);
+  --check-surface: light-dark(#faf7f1, #332620);
   --attention: light-dark(#70430e, #ffd596);
 }
 [data-palette="deep-teal"] {

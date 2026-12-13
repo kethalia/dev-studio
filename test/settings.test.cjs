@@ -61,8 +61,13 @@ test('restore reuses existing zsh backups and snapshots the current file before 
   const initial = await zsh.read(file);
   const saved = await zsh.save(file, initial.revision, 'HISTSIZE=5000\n');
   const [{ id }] = await zsh.snapshots(saved.target);
+  assert.equal(await zsh.readSnapshot(file, saved.revision, id), initial.contents);
+  assert.equal(await fs.readFile(target, 'utf8'), saved.contents);
+  assert.equal((await zsh.snapshots(saved.target)).length, 1);
+  await assert.rejects(zsh.readSnapshot(file, saved.revision, '../terminal.zsh'), /Choose a saved configuration/);
   // An external editor switches the file to LF before the restore.
   await fs.writeFile(target, 'HISTSIZE=6000\n');
+  await assert.rejects(zsh.readSnapshot(file, saved.revision, id), /changed on disk/);
   await assert.rejects(zsh.restore(file, saved.revision, id), /changed on disk/);
   const current = await zsh.read(file);
   await assert.rejects(zsh.restore(file, current.revision, '../terminal.zsh'), /Choose a saved configuration/);

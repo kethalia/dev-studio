@@ -59,7 +59,7 @@ async function snapshots(target) {
   return result.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-async function restore(file, revision, id) {
+async function readSnapshot(file, revision, id) {
   if (typeof id !== 'string' || !snapshotId.test(id)) throw new Error('Choose a saved configuration.');
   const current = await read(file);
   if (current.revision !== revision) throw new Error('The configuration changed on disk. Reload before restoring.');
@@ -81,6 +81,11 @@ async function restore(file, revision, id) {
   } finally {
     await handle.close();
   }
+  return contents;
+}
+
+async function restore(file, revision, id) {
+  const contents = await readSnapshot(file, revision, id);
   return save(file, revision, contents, { preserveLineEndings: true });
 }
 
@@ -119,4 +124,4 @@ async function save(file, revision, contents, { preserveLineEndings = false } = 
   }
 }
 
-module.exports = { effectiveFile, read, restore, save, snapshots };
+module.exports = { effectiveFile, read, readSnapshot, restore, save, snapshots };

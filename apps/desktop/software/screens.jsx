@@ -1,119 +1,213 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
-import { ArrowUpToLine, ListFilter, Plus, Trash2 } from 'lucide-react';
+import { Menu } from '@base-ui/react/menu';
+import { CircleCheck, CircleArrowUp, Download, Ellipsis, FileCode2, History, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react';
 import { Input } from '@base-ui/react/input';
-import { cleanError, Confirm, Disclosure, Header, IconButton } from '../ui.jsx';
-import { VersionDialog } from './version-dialog.jsx';
+import { cleanError, Confirm, Disclosure, Header, TooltipLabel } from '../ui.jsx';
+import { VersionDialog, installerNote } from './version-dialog.jsx';
 
-function InventoryActions({ item, busy, manage, update, remove }) {
-  const name = item.name;
-  if (!item.installed) return <IconButton icon={Plus} label={'Install ' + name} disabled={busy || !item.manager}
-    tooltip={item.manager ? 'Install ' + name : 'Installer unavailable for ' + name}
-    onClick={event => manage(item, event.currentTarget)} />;
-
-  const canManage = item.manager && item.manager !== 'brew-alternative';
-  const canUpdate = canManage && item.updateState === 'available' && item.latest;
-  return <>
-    <IconButton icon={ListFilter} label={'Manage ' + name + ' versions'} disabled={busy || !item.manager}
-      onClick={event => manage(item, event.currentTarget)} />
-    {canUpdate && <Confirm trigger={<ArrowUpToLine size={16} aria-hidden="true" />} className="icon-button row-icon"
-      aria-label={'Update ' + name} tooltip={'Update to ' + item.latest}
-      title={'Update ' + name + ' to ' + item.latest + '?'} description="Dev Studio will use the detected installer to apply this update."
-      action="Update" disabled={busy} confirm={() => update(item)} />}
-    {!canUpdate && <IconButton icon={ArrowUpToLine} label={'Update ' + name} disabled
-      tooltip={!canManage ? 'Automatic update unavailable for this installation' :
-        item.updateState === 'current' ? name + ' is up to date' : 'Check for updates to find the latest version'} />}
-    {item.removal ? <Confirm trigger={<Trash2 size={16} aria-hidden="true" />} className="icon-button row-icon destructive-icon"
-      aria-label={'Delete ' + name} tooltip={'Delete ' + name} title={'Delete ' + name + '?'}
-      description={item.removal === 'nvm-files' ? 'The nvm script will be moved to Trash. Installed Node.js versions and aliases stay on disk.' :
-        item.removal === 'trash' || item.removal === 'bun-files' ? 'The installed copy will be moved to Trash.' :
-        item.removal === 'corepack' ? 'This disables the Yarn shims managed by Corepack.' : 'This removes the installed version using its package manager.'}
-      action="Delete" destructive disabled={busy} confirm={() => remove(item)} /> :
-      <IconButton icon={Trash2} label={'Delete ' + name} tooltip="Removal unavailable for this installation" destructive disabled />}
-  </>;
+function Removal({ item, busy, remove, actions }) {
+  const trigger = useRef(null);
+  const label = 'More actions for ' + item.name;
+  const trash = ['trash', 'bun-files', 'nvm-files'].includes(item.removal);
+  const action = trash ? 'Move to Trash' : item.removal === 'corepack' ? 'Disable Yarn' : 'Uninstall';
+  const description = {
+    'nvm-files': 'Only the nvm script moves to Trash. Installed Node.js versions and shortcuts stay on disk.',
+    trash: 'Quit the app first. You can put it back until you empty the Trash.',
+    'bun-files': 'The Bun executable will move to Trash.',
+    corepack: 'This disables the Yarn shortcuts managed by Corepack.',
+    node: 'This removes the installed version through nvm. You may need to choose a new default for new terminals.',
+    cask: 'Quit the app first. Homebrew will uninstall this copy.',
+    formula: 'Homebrew will uninstall this tool.',
+    npm: 'npm will remove this globally installed package.'
+  }[item.removal];
+  return <Confirm title={trash ? 'Move ' + item.name + ' to Trash?' : action === 'Uninstall' ? 'Uninstall ' + item.name + '?' : 'Disable Yarn?'}
+    action={action} description={description} confirm={() => remove(item)} destructive
+    finalFocus={() => trigger.current?.isConnected && !trigger.current.disabled ? trigger.current : actions.current}
+    renderTrigger={open => <Menu.Root>
+      <TooltipLabel label={label}>
+        <Menu.Trigger ref={trigger} className="icon-button" disabled={busy} aria-label={label}>
+          <Ellipsis size={17} aria-hidden="true" />
+        </Menu.Trigger>
+      </TooltipLabel>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="software-menu">
+          <Menu.Popup>
+            <small>{item.location || item.name}</small>
+            <Menu.Item disabled={!item.removal} onClick={open}>
+              <Trash2 size={15} aria-hidden="true" />{item.removal ? action + '…' : 'Removal unavailable'}
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>}>
+    <div className="path-preview">{item.location} · {item.version}</div>
+  </Confirm>;
 }
 
-function Inventory({ apps, items, busy, message, check, manage, update, remove }) {
+function InventoryActions({ item, busy, manage, update, remove }) {
+  const actions = useRef(null);
+  const name = item.name;
+  const canUpdate = item.manager && item.manager !== 'brew-alternative' && item.updateState === 'available' && item.latest;
+  return <div className="controls software-actions" role="group" tabIndex={-1} ref={actions} aria-label={name + ' actions'}>
+    {item.manager ? <Button disabled={busy} aria-label={item.installed ? 'Manage ' + name + ' versions' : 'Install ' + name}
+      className={item.installed ? '' : 'primary'} onClick={event => manage(item, event.currentTarget)}>
+      {item.installed ? <><History size={15} aria-hidden="true" /> Versions…</> : 'Install…'}
+    </Button> : <small>{item.installed ? 'Managed elsewhere' : 'Installer unavailable'}</small>}
+    {canUpdate && <Confirm trigger="Update…" className="primary" aria-label={'Update ' + name}
+      finalFocus={actions} title={'Update ' + name + ' to ' + item.latest + '?'} description={installerNote(item)}
+      action={item.manager === 'node' ? 'Update and make default' : 'Update'} disabled={busy} confirm={() => update(item)}>
+      <div className="path-preview">{item.location}<strong>{item.version} → {item.latest}</strong></div>
+    </Confirm>}
+    {item.installed && <Removal actions={actions} item={item} busy={busy} remove={remove} />}
+  </div>;
+}
+
+function VersionStatus({ item }) {
+  if (!item.installed) return <span>{item.installed === null ? 'Could not detect' : 'Not detected'}</span>;
+  if (item.updateState === 'available') return <span className="incoming"><CircleArrowUp size={15} />Update available</span>;
+  if (item.updateState === 'current') return <span className="current"><CircleCheck size={15} />Up to date</span>;
+  return <span>{item.updateState === 'unknown' ? 'Check failed' : 'Not checked yet'}</span>;
+}
+
+function Inventory({ apps, items, loading, busy, message, check, manage, update, remove }) {
   const heading = apps ? 'apps-title' : 'tool-title';
   return <section id={apps ? 'apps' : 'tools'} className="pane" aria-labelledby={heading} hidden={items === null}>
-    <Header id={heading} title={apps ? 'Apps' : 'Tools'} description={apps ? 'Manage Visual Studio Code and iTerm2.' :
-      'Find the tools installed on this Mac and manage available versions.'}>
-      <Button id={apps ? 'app-detect' : 'detect'} disabled={busy} onClick={check}>Check for updates</Button>
+    <Header id={heading} title={apps ? 'Apps' : 'Tools'}>
+      <Button id={apps ? 'app-detect' : 'detect'} disabled={busy} onClick={check}><RefreshCw size={15} />Check for updates</Button>
     </Header>
     <output id={apps ? 'app-message' : 'tool-message'} aria-live="polite">{message}</output>
     <div className="software-list" id={apps ? 'app-list' : 'tool-list'}>
-      {items?.map(item => <article key={item.id} className="software-row">
-        <div><strong>{item.name}</strong><small>{item.about}</small></div>
-        <div title={item.location}>
-          <span>{item.installed === null ? 'Could not detect' : item.installed ? (item.version || 'Installed') : 'Not detected'}</span>
-          {item.updateState === 'available' && <small className="update-available">Update: {item.latest}</small>}
-          {item.updateState === 'unknown' && <small>Could not check for updates</small>}
-        </div>
-        <div className="controls software-actions">
+      {items?.map(item => {
+        const Icon = item.id === 'vscode' ? FileCode2 : SquareTerminal;
+        return <article key={item.id} className="software-row">
+          {apps && <span className={'app-symbol ' + item.id}><Icon size={34} aria-hidden="true" /></span>}
+          <div className="software-name"><h2>{item.name}</h2><p>{item.about}</p></div>
+          <div className="software-status"><VersionStatus item={item} /></div>
+          <div className="software-version">{item.installed && <>{apps && item.version && <span>Installed · </span>}{item.version || 'Installed'}
+            {item.updateState === 'available' && <strong> → {item.latest}</strong>}</>}</div>
           <InventoryActions item={item} busy={busy} manage={manage} update={update} remove={remove} />
-        </div>
-      </article>)}
-      {!items?.length && <p className="empty">No results yet.</p>}
+        </article>;
+      })}
+      {!items?.length && <p className="empty" role="status">{loading ? 'Checking what’s installed…' :
+        'No inventory available. Check for updates to try again.'}</p>}
     </div>
   </section>;
 }
 
-function ReleaseFeed({ api, state, onState }) {
+function ReleaseFeed({ api, state, onState, dirty, busy }) {
   const [url, setUrl] = useState('');
   const [edited, setEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const waiting = useRef(false);
-  const status = {
-    disabled: 'Add a release feed to check for Dev Studio updates.',
+  const status = state?.state ?? 'checking';
+  const version = state?.version;
+  const locked = saving || ['checking', 'downloading', 'verifying', 'ready', 'restarting'].includes(status);
+  const ready = status === 'ready';
+  const failed = ['failed', 'blocked', 'error'].includes(status);
+  const titles = {
+    managed: 'Your organization manages Dev Studio updates.',
+    disabled: 'Automatic checks are off.',
     checking: 'Checking for an update…',
     current: 'Dev Studio is up to date.',
-    available: 'Version ' + state?.version + ' is available.',
-    error: state?.message
+    available: 'Version ' + version + ' is available.',
+    blocked: 'This update can’t be trusted.',
+    error: 'Couldn’t check for updates.',
+    downloading: 'Downloading version ' + version + '…',
+    verifying: 'Verifying the download and publisher…',
+    failed: 'Couldn’t prepare version ' + version + '.',
+    ready: 'Version ' + version + ' is verified and ready.',
+    restarting: 'Restarting Dev Studio…'
   };
-  return <>
-    <section>
+
+  async function save(feed) {
+    if (locked) return;
+    setSaving(true);
+    setMessage('');
+    try {
+      onState(await api.configure(feed));
+      setEdited(false);
+    } catch (error) {
+      setMessage(cleanError(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function run(action) {
+    setMessage('');
+    try {
+      await action();
+    } catch (error) {
+      setMessage(cleanError(error));
+    }
+  }
+
+  return <section className="self-update">
+    <div className="self-update-heading">
       <h2>Dev Studio</h2>
-      {state && <p id="update-version">Installed version {state.installed}</p>}
-      <output id="update-message" aria-live="polite">{message || (status[state?.state] ?? '') +
-        (state?.checkedAt ? ' Checked ' + new Date(state.checkedAt).toLocaleString() + '.' : '')}</output>
-      {state?.state === 'available' && <Button className="primary" onClick={() => void api.download().catch(error => setMessage(cleanError(error)))}>Open download</Button>}
-    </section>
-    <Disclosure label="Dev Studio release feed">
-      <form onSubmit={async event => {
+      {state && <span id="update-version">Installed {state.installed}</span>}
+    </div>
+    <div className="self-update-body">
+      <div>
+        <output id="update-message" aria-live="polite">
+          {ready && <CircleCheck size={16} aria-hidden="true" />}{titles[status]}
+        </output>
+        {status === 'available' && <p>{state.installOnQuit ?
+          'We’ll verify the download and install it when you quit Dev Studio.' :
+          'We’ll check the publisher and download. Choose when to restart to install it.'}</p>}
+        {ready && <p>{dirty ? 'Save or discard your edits in Terminal setup before restarting.' :
+          busy ? 'Wait for the current task to finish.' : state.installOnQuit ?
+            'Restart now or let the update install the next time you quit.' :
+            'Restart here to install. Quitting without restarting discards this download.'}</p>}
+        {status === 'current' && state.checkedAt && <p>Checked {new Date(state.checkedAt).toLocaleString()}.</p>}
+        {status === 'downloading' && <div className="controls download-progress">
+          <progress aria-label="Download progress" max={state.total || 1} value={state.total ? state.received : undefined} />
+          <small>{state.total ? Math.min(100, Math.floor(100 * state.received / state.total)) + '%' :
+            Math.floor((state.received || 0) / 1000000) + ' MB'}</small>
+        </div>}
+        {(message || state?.message) && <p className="release-error" role="alert">{message || state.message}</p>}
+      </div>
+      {['available', 'failed'].includes(status) &&
+        <Button className="primary" onClick={() => void run(api.download)}>
+          <Download size={15} aria-hidden="true" />{failed ? 'Retry download' : 'Download update'}
+        </Button>}
+      {ready && <Confirm className="primary" trigger="Restart to update…" disabled={dirty || busy}
+        title={'Install Dev Studio ' + version + '?'} description="Dev Studio will quit, install the verified update and reopen."
+        action="Restart and install" confirm={() => void run(api.restart)} />}
+      {status === 'disabled' && state.officialFeed &&
+        <Button disabled={saving} onClick={() => void save(state.officialFeed)}>Turn on checks</Button>}
+    </div>
+    {status !== 'managed' && <Disclosure label="Release feed">
+      <form onSubmit={event => {
         event.preventDefault();
-        if (waiting.current) return;
-        waiting.current = true;
-        setSaving(true);
-        setMessage('');
-        try {
-          onState(await api.configure((edited ? url : (state?.feed ?? '')).trim()));
-          setEdited(false);
-        } catch (error) {
-          setMessage(cleanError(error));
-        } finally {
-          waiting.current = false;
-          setSaving(false);
-        }
+        void save((edited ? url : (state?.feed ?? '')).trim());
       }}>
         <label className="field-label" htmlFor="update-url">HTTPS release feed URL</label>
         <div className="controls">
-          <Input id="update-url" placeholder="https://example.com/dev-studio-release.json" maxLength={2048}
+          <Input id="update-url" placeholder="https://example.com/release.json" maxLength={2048} disabled={locked}
             value={edited ? url : (state?.feed ?? '')} onValueChange={value => { setUrl(value); setEdited(true); }} />
-          <Button type="submit" disabled={saving}>Save feed</Button>
+          <Button type="submit" disabled={locked || !edited}>Save feed</Button>
+        </div>
+        <p>Use a trusted source. Only release information is checked automatically.</p>
+        <div className="controls">
+          {state?.officialFeed && state.feed !== state.officialFeed &&
+            <Button className="quiet" disabled={locked} onClick={() => void save(state.officialFeed)}>Use GitHub releases</Button>}
+          {state?.feed && <Button className="quiet" disabled={locked} onClick={() => void save('')}>Turn off checks</Button>}
         </div>
       </form>
-    </Disclosure>
-  </>;
+    </Disclosure>}
+  </section>;
 }
 
-function UpdateRow({ label, detail, action, open }) {
+function UpdateRow({ label, detail, action, open, disabled }) {
   return <div className="update-line">
-    <div><strong>{label}</strong><p>{detail}</p></div><Button onClick={open}>{action}</Button>
+    <div><strong>{label}</strong><p>{detail}</p></div><Button disabled={disabled} onClick={open}>{action}</Button>
   </div>;
 }
 
-export function SoftwareScreens({ api, page, projects, navigate, openProject, setUpdateCount }) {
+export function SoftwareScreens({ api, page, projects, openProject, setUpdateCount, shellDirty }) {
+  const [loading, setLoading] = useState(false);
   const [software, setSoftware] = useState(null);
   const [release, setRelease] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -122,10 +216,11 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
   const firstRead = useRef(false);
   const pending = useRef(false);
   const returnFocus = useRef(null);
-  const repoUpdates = projects.filter(repo => repo.behind || repo.checkFailed);
+  const repoUpdates = projects.filter(repo => repo.behind);
+  const failures = projects.filter(repo => repo.checkFailed && !repo.behind);
   const items = software?.items ?? [];
   const softwareUpdates = items.filter(item => item.updateState === 'available');
-  const updateCount = repoUpdates.filter(repo => repo.behind).length + softwareUpdates.length + Number(release?.state === 'available');
+  const updateCount = repoUpdates.length + softwareUpdates.length + Number(Boolean(release?.available));
 
   function accept(snapshot) {
     setSoftware(previous => !previous?.checkedAt || snapshot.checkedAt ? snapshot : previous);
@@ -145,10 +240,11 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
   useEffect(() => {
     if (!['tools', 'apps', 'updates'].includes(page) || firstRead.current) return;
     firstRead.current = true;
+    setLoading(true);
     void api.software.read().then(accept).catch(error => {
       firstRead.current = false;
       message(page, cleanError(error));
-    });
+    }).finally(() => setLoading(false));
   }, [api, page]);
 
   useEffect(() => setUpdateCount(updateCount), [setUpdateCount, updateCount]);
@@ -161,7 +257,7 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
     try {
       const tasks = [api.software.check().then(accept)];
       if (section === 'updates') {
-        tasks.push(api.updates.check().then(state => { setRelease(state); return state.state === 'error'; }));
+        tasks.push(api.updates.check().then(state => { setRelease(state); return ['error', 'blocked'].includes(state.state); }));
         const online = projects.filter(repo => repo.remote).map(repo => repo.directory);
         if (online.length) tasks.push(api.operate('fetch', online).then(results => results.some(result => result.state === 'error')));
       }
@@ -194,7 +290,8 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
       if (removing && detected?.installed) {
         message(section, 'Removed the selected installation. Dev Studio still detects ' + item.name + '.');
       } else {
-        message(section, item.name + (removing ? ' removed.' : ' updated.'));
+        message(section, item.name + (removing ? ' removed.' : ' updated.') +
+          (updated.change?.backup ? ' Backup: ' + updated.change.backup : ''));
       }
     } catch (error) {
       message(section, cleanError(error));
@@ -207,13 +304,14 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
   return <>
     {['tools', 'apps'].map(section => <Inventory key={section} apps={section === 'apps'}
       items={page === section ? items.filter(item => item.category === (section === 'apps' ? 'app' : 'tool')) : null}
-      busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
+      loading={loading} busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
     <section id="updates" className="pane" aria-labelledby="update-title" hidden={page !== 'updates'}>
-      <Header id="update-title" title="Updates" description="See what’s new across your projects, tools, and apps.">
+      <Header id="update-title" title="Updates" description="Check linked projects, tools, apps and Dev Studio. Software checks run every 6 hours.">
         <Button id="update-check" disabled={busy} onClick={() => void check('updates')}>Check now</Button>
       </Header>
       <output id="updates-status" aria-live="polite">{messages.updates}</output>
       <div className="update-groups">
+        <ReleaseFeed api={api.updates} state={release} onState={setRelease} dirty={shellDirty} busy={busy} />
         <section><h2>Projects</h2><div id="repo-updates">
           {repoUpdates.map(repo => <UpdateRow key={repo.directory} label={repo.name}
             detail={repo.checkFailed ? 'The last online check failed.' : repo.behind + (repo.behind === 1 ? ' change to review.' : ' changes to review.')}
@@ -222,12 +320,16 @@ export function SoftwareScreens({ api, page, projects, navigate, openProject, se
         </div></section>
         <section><h2>Tools and apps</h2><div id="software-updates">
           {softwareUpdates.map(item => <UpdateRow key={item.id} label={item.name} detail={'Version ' + item.latest + ' is available.'}
-            action="See versions" open={() => navigate(item.category === 'app' ? 'apps' : 'tools')} />)}
-          {!softwareUpdates.length && <p>{!software?.checkedAt ? 'Updates haven’t been checked yet.' :
+            action={item.manager ? 'See versions' : 'Managed elsewhere'} disabled={busy || !item.manager}
+            open={event => manage(item, event.currentTarget)} />)}
+          {!softwareUpdates.length && <p>{loading ? 'Looking for software…' : !software?.checkedAt ? 'Updates haven’t been checked yet.' :
             items.some(item => item.updateState === 'unknown') ? 'No confirmed updates. Some sources couldn’t be checked.' :
               'Your detected tools and apps are up to date.'}</p>}
         </div></section>
-        <ReleaseFeed api={api.updates} state={release} onState={setRelease} />
+        {failures.length > 0 && <section><h2>Couldn’t check online</h2>
+          {failures.map(repo => <UpdateRow key={repo.directory} label={repo.name} detail="Check your connection or account access."
+            action="View project" open={() => openProject(repo.directory)} />)}
+        </section>}
       </div>
     </section>
     {version && <VersionDialog key={version.item.id} item={version.item} api={api.software} returnFocus={returnFocus}

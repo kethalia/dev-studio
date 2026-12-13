@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
+import { Tabs } from '@base-ui/react/tabs';
+import { readSettings } from '../../../packages/core/zsh-settings.cjs';
 import { Input } from '@base-ui/react/input';
 import { ExternalLink } from 'lucide-react';
-import { Action, cleanError, Confirm, Disclosure, Header, SearchField, TickBox } from '../ui.jsx';
+import { Action, cleanError, Confirm, Header, SearchField, TickBox } from '../ui.jsx';
 import { shellCatalog } from './catalog.js';
 
 const fields = [
@@ -76,9 +78,8 @@ function PluginPicker({ value, original, busy, onChange, open }) {
   }
 
   return <>
-    <div className="section-title"><div><h2>Terminal shortcuts</h2><p>Turn on the extras you want to use in Terminal.</p></div></div>
-    {value !== null && <Disclosure id="shell-plugin-picker" className="plugin-picker" panelClass="plugin-catalog"
-      label={'Choose plugins' + (enabled.size ? ' (' + enabled.size + ' on)' : '')}>
+    <div className="section-title"><div><h2>Terminal shortcuts</h2><p>Turn on the extras you want to use in Terminal. Save to apply them in new windows.</p></div></div>
+    {value !== null && <div id="shell-plugin-picker" className="plugin-picker plugin-catalog">
       <SearchField id="plugin-search" value={query} onValueChange={text => { setQuery(text); setLimit(16); }}
         aria-label="Find a plugin" placeholder="Find a plugin" />
       <div id="plugin-list">
@@ -97,12 +98,12 @@ function PluginPicker({ value, original, busy, onChange, open }) {
         {custom.length > 0 && <p className="empty">Also on: {custom.join(', ')}</p>}
       </div>
       {matches.length > limit && <Button className="catalog-more" onClick={() => setLimit(limit + 16)}>Show more plugins</Button>}
-    </Disclosure>}
+    </div>}
   </>;
 }
 
 function AdvancedShell({ state, contents, setContents, settings, fieldValues, setFieldValues, busy, preview }) {
-  return <Disclosure id="shell-advanced" label="Advanced settings and file preview">
+  return <div className="advanced advanced-body" id="shell-advanced">
     <p id="shell-path" title={state.backup ? 'Backup saved to ' + state.backup : undefined}>{state.file}{!state.exists && ' (new file)'}</p>
     <form onSubmit={event => {
       event.preventDefault();
@@ -127,27 +128,64 @@ function AdvancedShell({ state, contents, setContents, settings, fieldValues, se
       <label htmlFor="shell-proposed">Proposed .zshrc<textarea id="shell-proposed" value={contents} readOnly={busy}
         spellCheck={false} onChange={event => setContents(event.target.value)} /></label>
     </div>
-  </Disclosure>;
+  </div>;
 }
 
-function ConfigurationHistory({ snapshots, busy, changed, restore }) {
-  return <Disclosure id="shell-history" label="Configuration history">
+function ConfigurationHistory({ state, busy, changed, restore, api }) {
+  const [comparison, setComparison] = useState(null);
+  const snapshots = state.snapshots ?? [];
+  async function compare(id) {
+    if (comparison?.id === id) return setComparison(null);
+    setComparison({ id, loading: true });
+    try {
+      const contents = await api.readSnapshot(state.file, state.revision, id);
+      setComparison({ id, contents });
+    } catch (error) {
+      setComparison({ id, error: cleanError(error) });
+    }
+  }
+
+  return <div id="shell-history" className="advanced advanced-body">
+    <h2>Configuration history</h2>
+    <p>Compare a saved .zshrc with the file on disk. Restoring replaces the file and keeps a copy of the previous version.</p>
     {snapshots.length ? <ul className="shell-history-list">
       {snapshots.map(snapshot => {
         const date = new Date(snapshot.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' });
         return <li key={snapshot.id}>
           <time dateTime={snapshot.date}>{date}</time>
-          <Confirm trigger="Restore" aria-label={'Restore configuration from ' + date} title="Restore this configuration?"
-            description={'Restore the .zshrc saved on ' + date + '. Dev Studio will save a copy of the current file first.' +
-              (changed ? ' This will also discard your unsaved edits.' : '')}
-            action="Restore configuration" disabled={busy} confirm={() => restore(snapshot.id)} />
+          <div className="controls">
+            <Button aria-expanded={comparison?.id === snapshot.id} disabled={busy || comparison?.loading}
+              onClick={() => void compare(snapshot.id)}>{comparison?.id === snapshot.id ? 'Hide comparison' : 'Compare'}</Button>
+            <Confirm trigger="Restore…" aria-label={'Restore configuration from ' + date} title="Restore this configuration?"
+              description={'Restore the .zshrc saved on ' + date + '. Dev Studio will save a copy of the current file first.' +
+                (changed ? ' This will also discard your unsaved edits.' : '')}
+              action="Restore configuration" destructive={changed} disabled={busy} confirm={() => restore(snapshot.id)} />
+          </div>
+          {comparison?.id === snapshot.id && (comparison.loading || comparison.error ?
+            <output role="status">{comparison.error || 'Reading saved configuration…'}</output> :
+            <div className="file-grid">
+              <label>On disk<textarea value={state.contents} readOnly spellCheck={false} /></label>
+              <label>Saved configuration<textarea value={comparison.contents} readOnly spellCheck={false} /></label>
+            </div>)}
         </li>;
       })}
     </ul> : <p>Previous versions appear here after you save changes to an existing configuration.</p>}
-  </Disclosure>;
+  </div>;
 }
 
-export function ShellScreen({ api, active }) {
+function changeSummary(before, after) {
+  const changes = [];
+  if (before.theme !== after.theme) changes.push('Theme: ' + (after.theme || 'custom'));
+  const original = pluginsFrom(before.plugins);
+  const proposed = pluginsFrom(after.plugins);
+  const added = [...proposed].filter(name => !original.has(name));
+  const removed = [...original].filter(name => !proposed.has(name));
+  if (added.length) changes.push('Add ' + added.join(', '));
+  if (removed.length) changes.push('Remove ' + removed.join(', '));
+  return changes.join(' · ') || 'Unsaved edits to .zshrc';
+}
+
+export function ShellScreen({ api, active, onDirtyChange }) {
   const [state, setState] = useState(null);
   const [contents, setContents] = useState('');
   const [settings, setSettings] = useState({});
@@ -157,6 +195,7 @@ export function ShellScreen({ api, active }) {
   const pending = useRef(false);
   const loaded = useRef(false);
   const changed = Boolean(state && editorText(state.contents) !== contents);
+  useEffect(() => onDirtyChange(changed), [changed, onDirtyChange]);
 
   function accept(next) {
     loaded.current = true;
@@ -213,22 +252,42 @@ export function ShellScreen({ api, active }) {
   return <>
     <Header id="shell-title" title="Terminal setup" description="Choose how your terminal looks and what shortcuts it offers.">
       {changed ? <Confirm trigger="Reload settings" title="Discard your changes and reload?"
-        description="Dev Studio will read the current file from disk." action="Discard and reload" disabled={busy} confirm={read} /> :
+        description="Dev Studio will read the current file from disk." action="Discard and reload" destructive disabled={busy} confirm={read} /> :
         <Button id="shell-reload" disabled={busy} onClick={read}>Reload settings</Button>}
     </Header>
     <output id="shell-message" aria-live="polite">{message}</output>
     {state && <>
-      <Themes value={settings.theme} busy={busy} onChange={theme => preview({ theme })} open={open} />
-      <PluginPicker value={settings.plugins} original={state.settings.plugins} busy={busy}
-        onChange={plugins => preview({ plugins })} open={open} />
-      {(settings.theme === null || settings.plugins === null) && <p className="callout">
-        This setup uses custom values or has no Oh My Zsh theme or plugin list. You can edit those settings in the file below.
-      </p>}
-      <AdvancedShell state={state} contents={contents} setContents={setContents} settings={settings} fieldValues={fieldValues}
-        setFieldValues={setFieldValues} busy={busy} preview={preview} />
-      <ConfigurationHistory snapshots={state.snapshots ?? []} busy={busy} changed={changed} restore={restore} />
+      <Tabs.Root defaultValue="themes">
+        <Tabs.List className="section-tabs" aria-label="Terminal settings">
+          <Tabs.Tab value="themes">Themes</Tabs.Tab>
+          <Tabs.Tab value="plugins">Plugins <small>{pluginsFrom(settings.plugins).size} on</small></Tabs.Tab>
+          <Tabs.Tab value="advanced">File preview</Tabs.Tab>
+          <Tabs.Tab value="history">History <small>{state.snapshots?.length ?? 0}</small></Tabs.Tab>
+          <Tabs.Indicator className="tab-line" />
+        </Tabs.List>
+        <Tabs.Panel value="themes">
+          <Themes value={settings.theme} busy={busy} onChange={theme => preview({ theme })} open={open} />
+          {settings.theme === null && <p className="callout">Edit your custom theme in File preview.</p>}
+        </Tabs.Panel>
+        <Tabs.Panel value="plugins">
+          <PluginPicker value={settings.plugins} original={state.settings.plugins} busy={busy}
+            onChange={plugins => preview({ plugins })} open={open} />
+          {settings.plugins === null && <p className="callout">Edit your custom plugin list in File preview.</p>}
+        </Tabs.Panel>
+        <Tabs.Panel value="advanced">
+          <AdvancedShell state={state} contents={contents} setContents={text => {
+            const parsed = readSettings(text);
+            setContents(text);
+            setSettings(parsed);
+            setFieldValues(parsed);
+          }} settings={settings} fieldValues={fieldValues} setFieldValues={setFieldValues} busy={busy} preview={preview} />
+        </Tabs.Panel>
+        <Tabs.Panel value="history">
+          <ConfigurationHistory key={state.revision} api={api.shell} state={state} busy={busy} changed={changed} restore={restore} />
+        </Tabs.Panel>
+      </Tabs.Root>
       <div className="save-bar">
-        <p aria-live="polite">{changed ? 'Changes ready to save.' : 'No unsaved changes.'}</p>
+        <p aria-live="polite">{changed ? changeSummary(state.settings, settings) : 'No unsaved changes.'}</p>
         <div className="controls">
           <Button id="shell-reset" disabled={!changed || busy} onClick={() => { accept(state); setMessage(''); }}>Discard edits</Button>
           <Button id="shell-save" className="primary" disabled={!changed || busy} onClick={() => void run(async () => {

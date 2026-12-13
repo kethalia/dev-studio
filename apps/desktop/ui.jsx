@@ -12,9 +12,16 @@ export function cleanError(error) {
   return (error?.message ?? String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 }
 
+const chapters = {
+  'repo-title': 'Workspace　 /　 01', 'update-title': 'Workspace　 /　 02',
+  'tool-title': 'Software　 /　 01', 'apps-title': 'Software　 /　 02',
+  'node-title': 'Environment　 /　 01', 'shell-title': 'Environment　 /　 02',
+  'knowledge-title': 'Workspace　 /　 03', 'settings-title': 'Preferences'
+};
+
 export function Header({ id, title, description, children }) {
   return <header className="page-heading">
-    <div><h1 id={id}>{title}</h1>{description && <p>{description}</p>}</div>
+    <div><div className="eyebrow">{chapters[id]}</div><h1 id={id}>{title}</h1>{description && <p>{description}</p>}</div>
     {children}
   </header>;
 }
@@ -25,9 +32,9 @@ export function Action({ icon: Icon, children, className = '', ...props }) {
   </Button>;
 }
 
-function TooltipLabel({ label, children }) {
+export function TooltipLabel({ label, children }) {
   return <Tooltip.Root>
-    <Tooltip.Trigger render={children} delay={300} />
+    <Tooltip.Trigger render={children} delay={380} />
     <Tooltip.Portal>
       <Tooltip.Positioner className="tooltip-positioner" sideOffset={6}>
         <Tooltip.Popup className="action-tooltip">{label}</Tooltip.Popup>
@@ -72,9 +79,11 @@ export function DialogFrame({ title, description, id, children, busy, initialFoc
     <Dialog.Popup id={id} className="project-dialog" initialFocus={initialFocus} finalFocus={finalFocus}>
       <div className="dialog-heading">
         <Dialog.Title>{title}</Dialog.Title>
-        <Dialog.Close className="icon-button" disabled={busy} aria-label="Close dialog" title="Close">
-          <X size={16} aria-hidden="true" />
-        </Dialog.Close>
+        <TooltipLabel label="Close dialog">
+          <Dialog.Close className="icon-button" disabled={busy} aria-label="Close dialog">
+            <X size={16} aria-hidden="true" />
+          </Dialog.Close>
+        </TooltipLabel>
       </div>
       {description && <Dialog.Description>{description}</Dialog.Description>}
       {children}
@@ -82,17 +91,18 @@ export function DialogFrame({ title, description, id, children, busy, initialFoc
   </Dialog.Portal>;
 }
 
-export function Confirm({ trigger, title, description, action, confirm, tooltip, destructive, ...props }) {
+export function Confirm({ trigger, renderTrigger, finalFocus, title, description, action, confirm, tooltip, destructive, children, ...props }) {
   const [open, setOpen] = useState(false);
   const cancel = useRef(null);
   const button = <AlertDialog.Trigger {...props}>{trigger}</AlertDialog.Trigger>;
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
-    {tooltip ? <TooltipLabel label={tooltip}>{button}</TooltipLabel> : button}
+    {renderTrigger ? renderTrigger(() => setOpen(true)) : tooltip ? <TooltipLabel label={tooltip}>{button}</TooltipLabel> : button}
     <AlertDialog.Portal>
       <AlertDialog.Backdrop className="project-dialog-backdrop" />
-      <AlertDialog.Popup className="project-dialog" initialFocus={cancel}>
+      <AlertDialog.Popup className="project-dialog" initialFocus={cancel} finalFocus={finalFocus}>
         <AlertDialog.Title>{title}</AlertDialog.Title>
         <AlertDialog.Description>{description}</AlertDialog.Description>
+        {children}
         <div className="controls dialog-actions">
           <AlertDialog.Close ref={cancel}>Cancel</AlertDialog.Close>
           <Button type="button" className={destructive ? "destructive-button" : "primary"} onClick={() => { setOpen(false); confirm(); }}>{action}</Button>

@@ -28,13 +28,22 @@ contextBridge.exposeInMainWorld('studio', {
     read: () => ipcRenderer.invoke('shell:read'),
     preview: (contents, changes) => ipcRenderer.invoke('shell:preview', contents, changes),
     save: (file, revision, contents) => ipcRenderer.invoke('shell:save', file, revision, contents),
+    readSnapshot: (file, revision, id) => ipcRenderer.invoke('shell:readSnapshot', file, revision, id),
     restore: (file, revision, id) => ipcRenderer.invoke('shell:restore', file, revision, id)
+  },
+  knowledge: {
+    list: () => ipcRenderer.invoke('knowledge:list'),
+    providers: () => ipcRenderer.invoke('knowledge:providers'),
+    execute: (action, directory, options) => ipcRenderer.invoke('knowledge:execute', action, directory, options),
+    copy: (directory, id) => ipcRenderer.invoke('knowledge:copy', directory, id),
+    cancel: () => ipcRenderer.invoke('knowledge:cancel')
   },
   updates: {
     read: () => ipcRenderer.invoke('updates:read'),
     configure: feed => ipcRenderer.invoke('updates:configure', feed),
     check: () => ipcRenderer.invoke('updates:check'),
     download: () => ipcRenderer.invoke('updates:download'),
+    restart: () => ipcRenderer.invoke('updates:restart'),
     onChange: callback => listen('updates:changed', callback)
   },
   software: {

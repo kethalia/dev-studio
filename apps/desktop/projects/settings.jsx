@@ -17,14 +17,15 @@ export function ProjectFolderSettings({ api, snapshot }) {
     void change(async () => {
       await api.setLocalRefreshMinutes(Number(displayedInterval));
       setIntervalDraft(null);
-    });
+    }, 'Local check interval saved.');
   }
 
-  async function change(action) {
+  async function change(action, success = '') {
     setBusy(true);
     setNotice('');
     try {
       await action();
+      setNotice(success);
     } catch (error) {
       setNotice(cleanError(error));
     } finally {
@@ -34,7 +35,7 @@ export function ProjectFolderSettings({ api, snapshot }) {
 
   return <section className="appearance-panel project-folder-settings" aria-labelledby="project-folders-title">
     <h2 id="project-folders-title">Project folders</h2>
-    <p>Dev Studio looks for Git projects in these folders. You can choose a different folder each time you clone.</p>
+    <p>Dev Studio looks for Git projects in these folders. Choose a destination each time you clone. Stopping a scan leaves your files on disk.</p>
     {folders.length > 0 && <ul className="project-folder-list">
       {folders.map(folder => <li key={folder}>
         <div className="project-folder-path">
@@ -45,8 +46,8 @@ export function ProjectFolderSettings({ api, snapshot }) {
         <div className="controls wrapped">
           {snapshot.defaultFolder !== folder && <Button disabled={busy} onClick={() => void change(() => api.setDefault(folder))}
             aria-label={'Set default clone folder to ' + folder}>Set as default</Button>}
-          <Button disabled={busy} onClick={() => void change(() => api.remove(folder))}
-            aria-label={'Remove ' + folder + ' from project folders'}>Remove</Button>
+          <Button disabled={busy} onClick={() => void change(() => api.remove(folder), 'Stopped scanning ' + folder + '. Files remain on disk.')}
+            aria-label={'Stop scanning ' + folder}>Stop scanning</Button>
         </div>
       </li>)}
     </ul>}
@@ -55,7 +56,7 @@ export function ProjectFolderSettings({ api, snapshot }) {
     <form className="appearance-section project-refresh-settings" onSubmit={saveInterval}>
       <div>
         <h3 id="local-refresh-title">Local status checks</h3>
-        <p id="local-refresh-help">Dev Studio checks all projects together while its window is visible.</p>
+        <p id="local-refresh-help">Local checks run while the window is visible. Watched projects are checked online every 3 minutes while Dev Studio runs.</p>
       </div>
       <div className="controls wrapped">
         <label htmlFor="local-refresh-minutes">Check every</label>

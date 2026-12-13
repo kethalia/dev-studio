@@ -3,7 +3,7 @@ import { Button } from '@base-ui/react/button';
 import { Combobox } from '@base-ui/react/combobox';
 import { Dialog } from '@base-ui/react/dialog';
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
-import { cleanError, DialogFrame } from '../ui.jsx';
+import { cleanError, DialogFrame, TooltipLabel } from '../ui.jsx';
 
 function actionLabel(installed, existing, selected) {
   if (!existing) return 'Install';
@@ -12,6 +12,19 @@ function actionLabel(installed, existing, selected) {
   if (selected === 'latest') return 'Upgrade';
   if (!installed) return 'Change version';
   return selected.localeCompare(installed, 'en', { numeric: true }) < 0 ? 'Downgrade' : 'Upgrade';
+}
+
+export function installerNote(item) {
+  switch (item.manager) {
+    case 'desktop-app': return item.installed ? 'Quit the app first. Dev Studio saves a backup before replacing this copy.' :
+      'Dev Studio verifies the publisher signature and installs the app in your home Applications folder.';
+    case 'node': return 'nvm will install this version and make it the default for new terminals.';
+    case 'corepack': return 'Changes the default Yarn version. Projects can still choose their own version.';
+    case 'brew-alternative': return 'Homebrew installs another copy. Your terminal may still use the system version.';
+    case 'formula': return 'Homebrew manages this tool. Older releases can take longer or fail to build on this Mac.';
+    case 'npm': return 'npm will change the globally installed version.';
+    default: return 'Dev Studio uses the existing installer to change versions.';
+  }
 }
 
 export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
@@ -26,13 +39,12 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
   const inputRef = useRef(null);
   const isBrew = item.manager === 'formula' || item.manager === 'brew-alternative';
   const installed = item.version?.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
-  const note = item.manager === 'desktop-app' ? 'Quit the app before changing versions. Dev Studio keeps a backup of the current app.' :
-    isBrew ? 'Older releases can take longer to install and may not build on this Mac.' :
-    item.manager === 'corepack' ? 'Changes the default Yarn version. Projects can still choose their own version.' :
-    'Dev Studio uses the tool’s existing installer to change versions.';
+  const [attempt, setAttempt] = useState(0);
+  const note = installerNote(item);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
     api.versions(item.id, item.manager).catch(() => []).then(releases => {
       if (!active) return;
       const options = [...new Set(isBrew ? ['latest', ...releases] : releases)].map(version => ({
@@ -45,7 +57,7 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [api, installed, isBrew, item.id, item.manager]);
+  }, [api, installed, isBrew, item.id, item.manager, attempt]);
 
   const selected = picked?.label === query ? picked.version : null;
   const canChange = Boolean(!busy && !loading && selected && selected !== installed);
@@ -79,10 +91,10 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
           <Search size={16} aria-hidden="true" />
           <Combobox.Input id="version-search" ref={inputRef} readOnly={busy || loading || !values.length}
             placeholder={loading ? 'Loading versions…' : 'Search versions'} />
-          <Combobox.Trigger className="icon-button" disabled={busy || loading || !values.length}
-            aria-label="Show available versions" title="Show available versions">
+          <TooltipLabel label="Show available versions"><Combobox.Trigger className="icon-button" disabled={busy || loading || !values.length}
+            aria-label="Show available versions">
             <ChevronsUpDown size={16} aria-hidden="true" />
-          </Combobox.Trigger>
+          </Combobox.Trigger></TooltipLabel>
         </Combobox.InputGroup>
         <Combobox.Portal>
           <Combobox.Positioner className="combobox-positioner" sideOffset={5} align="start">
@@ -102,10 +114,12 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
         {error || (busy ? 'Changing ' + item.name + '…' : loading ? 'Loading available versions…' : !values.length ?
           'No versions could be loaded. Check your internet connection and try again.' : note)}
       </output>
+      {item.location && <small>{item.location}</small>}
+      {!loading && !values.length && <Button onClick={() => setAttempt(n => n + 1)}>Retry</Button>}
       <div className="controls dialog-actions">
         <Dialog.Close id="version-close" disabled={busy}>Close</Dialog.Close>
         <Button type="button" className="primary" id="version-confirm" disabled={!canChange} onClick={() => void change()}>
-          {actionLabel(installed, item.installed, selected)}
+          {canChange && item.manager === 'node' ? 'Install and make default' : actionLabel(installed, item.installed, selected)}
         </Button>
       </div>
     </DialogFrame>

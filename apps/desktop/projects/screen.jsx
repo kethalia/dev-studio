@@ -88,7 +88,7 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || !destination) return;
+    if (busy || !destination || !name) return;
     setMessage('Adding the project…');
     try {
       await clone(url, destination, online, path);
@@ -101,7 +101,7 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
   }
 
   return <Dialog.Root open={open} onOpenChange={changeOpen}>
-    <Dialog.Trigger id="clone-open" disabled={busy || !folders.length} className="primary with-icon">
+    <Dialog.Trigger id="clone-open" hidden={!folders.length} disabled={busy || !folders.length} className="primary with-icon">
       <Link2 size={15} aria-hidden="true" /> Clone via link
     </Dialog.Trigger>
     <DialogFrame id="clone-dialog" title={online ? 'Clone ' + online.name : 'Clone a project'} busy={busy} initialFocus={online ? undefined : inputRef}
@@ -110,8 +110,9 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
       <form onSubmit={submit}>
         {!online && <>
           <label className="project-field" htmlFor="clone-url">Clone link</label>
-          <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={setUrl}
-            placeholder="https://github.com/owner/project.git" required maxLength={2048} readOnly={busy} />
+          <Input ref={inputRef} id="clone-url" type="text" value={url} onValueChange={value => { setUrl(value); setMessage(''); }}
+            placeholder="https://github.com/owner/project.git" required maxLength={2048} readOnly={busy} aria-invalid={Boolean(url.trim() && !name)} aria-describedby="clone-help" />
+          <small id="clone-help">{url.trim() && !name ? 'Enter a valid HTTPS or SSH link with the owner and project name. Leave out passwords and tokens.' : 'Use HTTPS or SSH without a password or access token.'}</small>
         </>}
         <Select.Root items={folders} value={destination} onValueChange={setFolder} disabled={busy}>
           <Select.Label className="project-field">Save in</Select.Label>
@@ -137,7 +138,7 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
         <output id="clone-error" aria-live="polite">{message}</output>
         <div className="controls dialog-actions">
           <Dialog.Close id="clone-close" disabled={busy}>Cancel</Dialog.Close>
-          <Button type="submit" className="primary" disabled={busy || !destination}>Clone project</Button>
+          <Button type="submit" className="primary" disabled={busy || !destination || !name}>{busy ? 'Cloning…' : 'Clone project'}</Button>
         </div>
       </form>
     </DialogFrame>
@@ -157,7 +158,7 @@ function ProjectRow({ repo, size, selected, selecting, busy, onSelect, onWatch, 
   return <Collapsible.Root className={'project-item' + (selected ? ' selected' : '')}>
     <div className="project-row">
       {selecting && <TickBox aria-label={'Select ' + repo.directory} checked={selected} onCheckedChange={onSelect} />}
-      <Collapsible.Trigger className="project-name" aria-label={'Details for ' + repo.directory}>
+      <Collapsible.Trigger className="project-name" title={repo.name + ' · ' + branch} aria-label={'Details for ' + repo.directory}>
         <strong>{title}</strong>
         <small>{parts.join('/') || repo.folder} <GitBranch size={13} aria-hidden="true" /> {branch}</small>
       </Collapsible.Trigger>
@@ -171,8 +172,10 @@ function ProjectRow({ repo, size, selected, selecting, busy, onSelect, onWatch, 
         aria-label={'Download changes for ' + repo.name} disabled={busy} title={'Download changes for ' + title + '?'}
         description={'Update files on ' + branch + ' in this folder only. Dev Studio skips projects with local edits.'}
         action="Download changes" confirm={onDownload}><div className="path-preview">{repo.directory}</div></Confirm> :
-        repo.checkFailed ? <Button className="project-action" onClick={onRetry} disabled={busy}>Retry</Button> :
-          <Collapsible.Trigger className="project-action">{needsReview ? 'Review' : 'Details'}</Collapsible.Trigger>}
+        repo.checkFailed ? <Button className="project-action" aria-label={'Retry online check for ' + repo.name} onClick={onRetry} disabled={busy}>Retry</Button> :
+          <Collapsible.Trigger className="project-action" aria-label={(needsReview ? 'Review ' : 'Details for ') + repo.name}>
+            {needsReview ? 'Review' : 'Details'}<ChevronDown size={14} aria-hidden="true" />
+          </Collapsible.Trigger>}
     </div>
     <Collapsible.Panel className="disclosure-panel">
       <div className="project-detail"><p>{guidance(repo)}</p><strong>{repo.directory}</strong>
@@ -216,8 +219,8 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const linkedProject = query.startsWith('/') && repos.some(repo => repo.directory === query) ? query : null;
   const visible = repos.filter(repo => linkedProject ? repo.directory === linkedProject :
     [repo.name, repo.branch, repo.directory].some(value => value?.toLowerCase().includes(searchText)));
-  const scope = selected.size ? 'selected' : query.trim() ? 'shown' : 'all';
-  const { targets, hiddenCount, groups } = projectTasks(visible, selected);
+  const scope = selecting ? 'selected' : query.trim() ? 'shown' : 'all';
+  const { targets, hiddenCount, groups } = projectTasks(visible, selected, selecting);
   const allVisibleSelected = visible.length > 0 && visible.every(repo => selected.has(repo.directory));
 
   function accept(next) {
@@ -358,10 +361,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
               accept(await api.scan());
               setSizeRevision(previous => previous + 1);
             }, 'Looking for projects…')} />
-          <Button id="fetch" disabled={busy || !targets.length} onClick={() => operate('fetch', targets)}>
-            Check {scope} online ({targets.length})
+          <Button id="fetch" hidden={!repos.length} disabled={busy || !targets.length} onClick={() => operate('fetch', targets)}>
+            Check {scope === 'shown' ? 'results' : scope} online ({targets.length})
           </Button>
         </>}
+        {snapshot && !folders.length && <Button className="primary" onClick={openFolders}>Set up folders…</Button>}
         <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
           clone={(url, folder, online, path) => run(async () => {
             const next = online ? await api.cloneRemote(online.provider, online.id, folder) : await api.clone(url, folder);
@@ -369,6 +373,7 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
             stopSelecting();
             setTab('local');
             setQuery(next.repos.some(repo => repo.directory === path) ? path : '');
+            window.scrollTo(0, 0);
             return 'Project cloned to ' + path;
           }, '', false)} />
       </div>
@@ -390,17 +395,17 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
       </div>
       <div className="project-board">
         <div>
-          <output id="message" aria-live="polite">{message}</output>
-          {report.length > 0 && <Disclosure key={message} label="Operation details" className="report" panelClass="project-detail">
+          {tab === 'local' && <output id="message" aria-live="polite">{message}</output>}
+          {tab === 'local' && report.length > 0 && <Disclosure key={message} label="Operation details" className="report" panelClass="project-detail">
             {report.map(line => <p key={line}>{line}</p>)}
           </Disclosure>}
           <Tabs.Panel value="local">
             {repos.length > 0 && <div className="controls bulk">
               {selecting ? <>
-                <TickBox aria-label="Select all shown" disabled={!visible.length} checked={allVisibleSelected}
+                <label className="controls"><TickBox aria-label="Select all shown" disabled={!visible.length} checked={allVisibleSelected}
                   indeterminate={!allVisibleSelected && visible.some(repo => selected.has(repo.directory))}
-                  onCheckedChange={selectVisible} />
-                <small>Select all shown{hiddenCount > 0 && ' · ' + hiddenCount + ' hidden selections'}</small>
+                  onCheckedChange={selectVisible} />Select all shown</label>
+                <small>{selected.size} selected{hiddenCount > 0 && ' · ' + hiddenCount + ' hidden by search'}</small>
                 {/* Close the confirmation if polling changes the list of target folders. */}
                 <Confirm key={JSON.stringify(targets)} id="pull" trigger={'Download ' + scope + ' (' + targets.length + ')'} disabled={busy || !targets.length}
                   title={'Download changes for ' + targets.length + (targets.length === 1 ? ' project?' : ' projects?')}
@@ -410,13 +415,16 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
                 </Confirm>
                 <Button onClick={stopSelecting}>Done</Button>
               </> : <>
-                <small>{repos.filter(repo => repo.subscribed).length} watched · Online checks every 3 minutes for watched projects</small>
+                <small>{repos.some(repo => repo.subscribed) ?
+                  repos.filter(repo => repo.subscribed).length + ' watched · Checked online every 3 minutes' :
+                  'Use the bell to check a project online every 3 minutes.'}</small>
                 <Button className="quiet" onClick={() => setSelecting(true)}>Select projects</Button>
               </>}
             </div>}
             <div id="repos">
+              {!snapshot && !busy && <Button onClick={() => void run(async () => { accept(await api.scan()); }, 'Looking for projects…')}>Retry scan</Button>}
               {groups.filter(([, group]) => group.length).map(([title, group]) =>
-                <Disclosure key={title} defaultOpen className="project-group" panelClass="group-list"
+                <Disclosure key={title + (searchText ? '-filtered' : '')} defaultOpen className="project-group" panelClass="group-list"
                   label={<>{title}<span className="group-count">{group.length}</span></>}>
                   {group.map(repo => <ProjectRow key={repo.directory} repo={repo} size={bytesByDirectory.get(repo.directory)}
                     selected={selected.has(repo.directory)} selecting={selecting} busy={busy}
@@ -428,21 +436,22 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
                 </Disclosure>)}
               {!visible.length && snapshot && <div className="empty"><p>{query ?
                 'No projects match your search.' : folders.length ?
-                  'Clone a project or add a folder that already contains projects.' : 'Add a project folder to get started.'}</p>
-                {!query && <Button onClick={openFolders}>Manage project folders</Button>}
+                  'Clone a project or add a folder that already contains projects.' : 'Choose Set up folders to tell Dev Studio where to find and save projects.'}</p>
+                {query && <Button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</Button>}
+                {!query && folders.length > 0 && <Button onClick={openFolders}>Manage project folders</Button>}
               </div>}
             </div>
             {Boolean(snapshot?.failures?.length) && <Disclosure label={'Unreadable locations (' + snapshot.failures.length + ')'}>
               <ul>{snapshot.failures.map(location => <li key={location}>{location}</li>)}</ul>
             </Disclosure>}
           </Tabs.Panel>
-          {catalogs.map(({ id, label, projects, loading, error }) => <Tabs.Panel key={id} value={id}>
+          {catalogs.map(({ id, label, projects, loading, error }) => <Tabs.Panel key={id} value={id} keepMounted>
             <RemoteProjects label={label} projects={projects} loading={loading} error={error} cloned={cloned[id]}
               hasFolder={folders.length > 0} busy={busy} refresh={() => void loadCatalog(id)}
-              requestClone={project => setRequested({ project: { ...project, provider: id, label } })} openFolders={openFolders} />
+              requestClone={project => setRequested({ project: { ...project, provider: id, label } })} />
           </Tabs.Panel>)}
         </div>
-        <StorageSummary storage={storage} localCount={snapshot ? repos.length : null} catalogs={catalogs}
+        <StorageSummary scanFailed={!snapshot && !busy} storage={storage} localCount={snapshot ? repos.length : null} catalogs={catalogs}
           cloned={cloned} loading={sizeLoading} storageError={sizeError}
           localIncomplete={Boolean(snapshot?.failures?.length)} folder={snapshot?.defaultFolder}
           refresh={() => setSizeRevision(previous => previous + 1)} />

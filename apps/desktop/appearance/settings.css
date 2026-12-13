@@ -2,7 +2,6 @@
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  max-width: 1040px;
   padding: 21px 24px;
 }
 .appearance-panel h2 { font-size: 19px; }
@@ -45,6 +44,7 @@
 .palette-options .palette-option {
   min-width: 0;
   display: grid;
+  justify-content: stretch;
   gap: 6px;
   padding: 5px;
   text-align: left;

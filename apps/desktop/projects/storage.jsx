@@ -50,7 +50,7 @@ function Landscape() {
 }
 
 export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
-  storageError, localIncomplete, refresh, folder }) {
+  storageError, localIncomplete, refresh, folder, scanFailed }) {
   const available = catalogs.flatMap(catalog => catalog.projects?.filter(project => !cloned[catalog.id].has(project.id)) ?? []);
   const remaining = estimatedSizes(available);
   const loaded = catalogs.some(catalog => catalog.projects);
@@ -66,7 +66,7 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
       <div className="eyebrow">On this Mac</div>
       <strong>{size}</strong>
       <p>{loading ? 'Measuring disk usage…' : storageError ? 'Measurement failed' :
-        localCount == null ? 'Waiting for scan' : 'across ' + localCount + (localCount === 1 ? ' project' : ' projects')}</p>
+        scanFailed ? 'Scan unavailable' : localCount == null ? 'Waiting for scan' : 'across ' + localCount + (localCount === 1 ? ' project' : ' projects')}</p>
       {(localIncomplete || Boolean(storage?.unknown)) && <p>Partial measurement</p>}
       {storage?.volume && <p className="free-space">{formatSize(storage.volume.available)} free on the default drive</p>}
       <Dialog.Root>
@@ -111,7 +111,7 @@ function StorageTotal({ label, data, count, estimate, fallback }) {
   </div>;
 }
 
-export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, refresh, requestClone, openFolders }) {
+export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, refresh, requestClone }) {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(50);
   const available = projects?.filter(project => !cloned.has(project.id)) ?? [];
@@ -122,13 +122,15 @@ export function RemoteProjects({ label, projects, loading, error, cloned, hasFol
         aria-label={'Find a ' + label + ' repository'} placeholder={'Find a ' + label + ' repository'} />
       <Action icon={RefreshCw} disabled={loading} onClick={refresh}>Refresh {label}</Action>
     </div>
-    {error?.includes('auth login') && <p role="status" className="callout">
-      {error.startsWith('Install ') ? 'Install ' + label + ' CLI first. ' : ''}Sign in using {label} CLI. Open Terminal, run the command below and follow the prompts. Then refresh this list.
+    {error?.includes('auth login') && <div role="status" className="callout">
+      <strong>Connect your {label} account</strong>
+      <p>{error.startsWith('Install ') ? 'Install ' + label + ' CLI first. ' : ''}Open Terminal and run this command to sign in.</p>
       <code>{label === 'GitHub' ? 'gh' : 'glab'} auth login</code>
-    </p>}
+      <p>Follow the prompts, then choose Refresh {label} above.</p>
+    </div>}
     <output aria-live="polite">{loading ? 'Loading ' + label + ' repositories…' : error?.includes('auth login') ? '' : error}</output>
     {!hasFolder && Boolean(available.length) && <p className="github-folder-notice">
-      <Button onClick={openFolders}>Choose a project folder</Button> to clone a repository.
+      Set up a project folder in Settings before cloning a repository.
     </p>}
     {projects && <div className="project-list">
       <div className="github-project-row github-project-head"><span>Available to clone</span><span>{label} size</span><span /></div>

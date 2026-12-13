@@ -22,3 +22,10 @@ test('bulk actions use shown projects unless explicit selection includes hidden 
   assert.deepEqual(targets, [...selected]);
   assert.equal(hiddenCount, 1);
 });
+
+test('clearing every checkbox in selection mode never falls back to all visible projects', () => {
+  const visible = [{ directory: '/work/one' }, { directory: '/work/two' }];
+  assert.deepEqual(projectTasks(visible, new Set(), true).targets, []);
+  assert.deepEqual(projectTasks(visible, new Set(['/work/two']), true).targets, ['/work/two']);
+  assert.deepEqual(projectTasks(visible, new Set(), false).targets, ['/work/one', '/work/two']);
+});

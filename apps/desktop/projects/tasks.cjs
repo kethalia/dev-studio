@@ -9,8 +9,8 @@ function ready(repo) {
   return repo.trackingAvailable && !repo.checkFailed && !pullBlocker(repo);
 }
 
-function projectTasks(visible, selected) {
-  const targets = selected.size ? [...selected] : visible.map(repo => repo.directory);
+function projectTasks(visible, selected, selecting = false) {
+  const targets = selecting || selected.size ? [...selected] : visible.map(repo => repo.directory);
   const hiddenCount = selected.size - visible.filter(repo => selected.has(repo.directory)).length;
   const groups = [
     ['Ready to download', visible.filter(ready)],

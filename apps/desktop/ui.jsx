@@ -58,9 +58,15 @@ export function TickBox({ className = '', indeterminate = false, ...props }) {
   </Checkbox.Root>;
 }
 
-export function SearchField({ className = '', ...props }) {
+export function SearchField({ className = '', value, onValueChange, ...props }) {
+  const input = useRef(null);
   return <div className={'search-control ' + className}>
-    <Search size={16} aria-hidden="true" /><Input type="search" {...props} />
+    <Search size={16} aria-hidden="true" />
+    <Input ref={input} type="search" value={value} onValueChange={onValueChange} {...props} />
+    {value && !props.disabled && <IconButton icon={X} label="Clear search" onClick={() => {
+      onValueChange('');
+      input.current?.focus();
+    }} />}
   </div>;
 }
 

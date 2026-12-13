@@ -37,6 +37,7 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
   const [error, setError] = useState('');
   const pending = useRef(false);
   const inputRef = useRef(null);
+  const retryRef = useRef(null);
   const isBrew = item.manager === 'formula' || item.manager === 'brew-alternative';
   const installed = item.version?.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
   const [attempt, setAttempt] = useState(0);
@@ -45,7 +46,10 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api.versions(item.id, item.manager).catch(() => []).then(releases => {
+    api.versions(item.id, item.manager).catch(() => {
+      if (active && isBrew) setError('Older versions couldn’t be loaded. You can still choose the latest Homebrew release.');
+      return [];
+    }).then(releases => {
       if (!active) return;
       const options = [...new Set(isBrew ? ['latest', ...releases] : releases)].map(version => ({
         version, label: version === 'latest' ? 'Latest available from Homebrew' : version
@@ -55,11 +59,15 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
       setPicked(current);
       setQuery(current?.label ?? '');
       setLoading(false);
+      if (!options.length || attempt) requestAnimationFrame(() => {
+        if (active) (options.length ? inputRef.current : retryRef.current)?.focus();
+      });
     });
     return () => { active = false; };
   }, [api, installed, isBrew, item.id, item.manager, attempt]);
 
   const selected = picked?.label === query ? picked.version : null;
+  const unavailable = !loading && !values.length;
   const canChange = Boolean(!busy && !loading && selected && selected !== installed);
 
   async function change() {
@@ -84,7 +92,7 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
   }} onOpenChangeComplete={visible => { if (!visible) onClose(); }}>
     <DialogFrame id="version-dialog" title={item.name + ' versions'} busy={busy} initialFocus={inputRef} finalFocus={returnFocus}
       description={item.version ? 'Installed: ' + item.version : 'No installed version found.'}>
-      <Combobox.Root items={values} itemToStringValue={item => item.version} value={picked} inputValue={query} autoHighlight
+      {!unavailable && <Combobox.Root items={values} itemToStringValue={item => item.version} value={picked} inputValue={query} autoHighlight
         onInputValueChange={setQuery} onValueChange={value => { setPicked(value); setQuery(value?.label ?? ''); }}>
         <label className="field-label" htmlFor="version-search">Choose a version</label>
         <Combobox.InputGroup className="version-combobox">
@@ -109,18 +117,19 @@ export function VersionDialog({ item, api, onClose, onChanged, returnFocus }) {
             </Combobox.Popup>
           </Combobox.Positioner>
         </Combobox.Portal>
-      </Combobox.Root>
+      </Combobox.Root>}
       <output className="version-message" aria-live="polite">
-        {error || (busy ? 'Changing ' + item.name + '…' : loading ? 'Loading available versions…' : !values.length ?
-          'No versions could be loaded. Check your internet connection and try again.' : note)}
+        {busy ? 'Changing ' + item.name + '…' : loading ? 'Looking for available versions…' :
+          unavailable ? 'Couldn’t load versions. Check your connection and try again.' : note}
       </output>
-      {item.location && <small>{item.location}</small>}
-      {!loading && !values.length && <Button onClick={() => setAttempt(n => n + 1)}>Retry</Button>}
+      {error && <p role="alert" className="failed">{error}</p>}
+      {item.location && <small className="version-location">{item.location}</small>}
       <div className="controls dialog-actions">
         <Dialog.Close id="version-close" disabled={busy}>Close</Dialog.Close>
+        {unavailable ? <Button ref={retryRef} className="primary" onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry</Button> :
         <Button type="button" className="primary" id="version-confirm" disabled={!canChange} onClick={() => void change()}>
           {canChange && item.manager === 'node' ? 'Install and make default' : actionLabel(installed, item.installed, selected)}
-        </Button>
+        </Button>}
       </div>
     </DialogFrame>
   </Dialog.Root>;

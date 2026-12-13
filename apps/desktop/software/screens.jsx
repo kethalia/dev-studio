@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@base-ui/react/button';
 import { Menu } from '@base-ui/react/menu';
-import { CircleCheck, CircleArrowUp, Download, Ellipsis, FileCode2, History, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react';
+import { TriangleAlert, CircleCheck, CircleArrowUp, Download, Ellipsis, FileCode2, History, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react';
 import { Input } from '@base-ui/react/input';
 import { cleanError, Confirm, Disclosure, Header, TooltipLabel } from '../ui.jsx';
 import { VersionDialog, installerNote } from './version-dialog.jsx';
@@ -41,7 +41,7 @@ function Removal({ item, busy, remove, actions }) {
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>}>
-    <div className="path-preview">{item.location} · {item.version}</div>
+    <div className="path-preview">{[item.location, item.version].filter(Boolean).join(' · ')}</div>
   </Confirm>;
 }
 
@@ -67,13 +67,16 @@ function VersionStatus({ item }) {
   if (!item.installed) return <span>{item.installed === null ? 'Could not detect' : 'Not detected'}</span>;
   if (item.updateState === 'available') return <span className="incoming"><CircleArrowUp size={15} />Update available</span>;
   if (item.updateState === 'current') return <span className="current"><CircleCheck size={15} />Up to date</span>;
-  return <span>{item.updateState === 'unknown' ? 'Check failed' : 'Not checked yet'}</span>;
+  return item.updateState === 'unknown' ? <span className="attention"><TriangleAlert size={15} />Check failed</span> : <span>Not checked yet</span>;
 }
 
 function Inventory({ apps, items, loading, busy, message, check, manage, update, remove }) {
+  const count = items?.filter(item => item.updateState === 'available').length;
   const heading = apps ? 'apps-title' : 'tool-title';
   return <section id={apps ? 'apps' : 'tools'} className="pane" aria-labelledby={heading} hidden={items === null}>
-    <Header id={heading} title={apps ? 'Apps' : 'Tools'}>
+    <Header id={heading} title={apps ? 'Apps' : 'Tools'} description={items?.length ?
+      [items.filter(item => item.installed).length + ' installed', count + (count === 1 ? ' update available' : ' updates available'),
+        items.some(item => item.updateState === 'unknown' || item.installed === null) && 'Some checks failed'].filter(Boolean).join(' · ') : undefined}>
       <Button id={apps ? 'app-detect' : 'detect'} disabled={busy} onClick={check}><RefreshCw size={15} />Check for updates</Button>
     </Header>
     <output id={apps ? 'app-message' : 'tool-message'} aria-live="polite">{message}</output>
@@ -111,7 +114,7 @@ function ReleaseFeed({ api, state, onState, dirty, busy }) {
     checking: 'Checking for an update…',
     current: 'Dev Studio is up to date.',
     available: 'Version ' + version + ' is available.',
-    blocked: 'This update can’t be trusted.',
+    blocked: 'Update installation is blocked.',
     error: 'Couldn’t check for updates.',
     downloading: 'Downloading version ' + version + '…',
     verifying: 'Verifying the download and publisher…',
@@ -146,7 +149,7 @@ function ReleaseFeed({ api, state, onState, dirty, busy }) {
   return <section className="self-update">
     <div className="self-update-heading">
       <h2>Dev Studio</h2>
-      {state && <span id="update-version">Installed {state.installed}</span>}
+      {state?.installed && <span id="update-version">Installed {state.installed}</span>}
     </div>
     <div className="self-update-body">
       <div>
@@ -202,11 +205,11 @@ function ReleaseFeed({ api, state, onState, dirty, busy }) {
 
 function UpdateRow({ label, detail, action, open, disabled }) {
   return <div className="update-line">
-    <div><strong>{label}</strong><p>{detail}</p></div><Button disabled={disabled} onClick={open}>{action}</Button>
+    <div><strong>{label}</strong><p>{detail}</p></div><Button aria-label={action + ' · ' + label} disabled={disabled} onClick={open}>{action}</Button>
   </div>;
 }
 
-export function SoftwareScreens({ api, page, projects, openProject, setUpdateCount, shellDirty }) {
+export function SoftwareScreens({ api, page, projects, projectsReady, openProject, setUpdateCount, shellDirty }) {
   const [loading, setLoading] = useState(false);
   const [software, setSoftware] = useState(null);
   const [release, setRelease] = useState(null);
@@ -220,6 +223,7 @@ export function SoftwareScreens({ api, page, projects, openProject, setUpdateCou
   const failures = projects.filter(repo => repo.checkFailed && !repo.behind);
   const items = software?.items ?? [];
   const softwareUpdates = items.filter(item => item.updateState === 'available');
+  const unchecked = items.filter(item => item.updateState === 'unknown' || item.installed === null);
   const updateCount = repoUpdates.length + softwareUpdates.length + Number(Boolean(release?.available));
 
   function accept(snapshot) {
@@ -233,7 +237,7 @@ export function SoftwareScreens({ api, page, projects, openProject, setUpdateCou
   useEffect(() => {
     const offSoftware = api.software.onChange(accept);
     const offRelease = api.updates.onChange(setRelease);
-    void api.updates.read().then(setRelease).catch(error => message('updates', cleanError(error)));
+    void api.updates.read().then(setRelease).catch(error => setRelease({ state: 'error', message: cleanError(error) }));
     return () => { offSoftware?.(); offRelease?.(); };
   }, [api]);
 
@@ -249,14 +253,14 @@ export function SoftwareScreens({ api, page, projects, openProject, setUpdateCou
 
   useEffect(() => setUpdateCount(updateCount), [setUpdateCount, updateCount]);
 
-  async function check(section) {
+  async function check(section, softwareOnly = false) {
     if (pending.current || version) return;
     pending.current = true;
     setBusy(true);
     message(section, 'Checking for updates…');
     try {
       const tasks = [api.software.check().then(accept)];
-      if (section === 'updates') {
+      if (section === 'updates' && !softwareOnly) {
         tasks.push(api.updates.check().then(state => { setRelease(state); return ['error', 'blocked'].includes(state.state); }));
         const online = projects.filter(repo => repo.remote).map(repo => repo.directory);
         if (online.length) tasks.push(api.operate('fetch', online).then(results => results.some(result => result.state === 'error')));
@@ -307,26 +311,34 @@ export function SoftwareScreens({ api, page, projects, openProject, setUpdateCou
       loading={loading} busy={busy} message={messages[section]} check={() => void check(section)} manage={manage} update={item => void applyAction(item, false)} remove={item => void applyAction(item, true)} />)}
     <section id="updates" className="pane" aria-labelledby="update-title" hidden={page !== 'updates'}>
       <Header id="update-title" title="Updates" description="Check linked projects, tools, apps and Dev Studio. Software checks run every 6 hours.">
-        <Button id="update-check" disabled={busy} onClick={() => void check('updates')}>Check now</Button>
+        <Button id="update-check" disabled={busy} onClick={() => void check('updates')}><RefreshCw size={15} />Check now</Button>
       </Header>
       <output id="updates-status" aria-live="polite">{messages.updates}</output>
       <div className="update-groups">
         <ReleaseFeed api={api.updates} state={release} onState={setRelease} dirty={shellDirty} busy={busy} />
-        <section><h2>Projects</h2><div id="repo-updates">
+        <section><h2>Projects <small>{repoUpdates.length || ''}</small></h2><div id="repo-updates">
           {repoUpdates.map(repo => <UpdateRow key={repo.directory} label={repo.name}
-            detail={repo.checkFailed ? 'The last online check failed.' : repo.behind + (repo.behind === 1 ? ' change to review.' : ' changes to review.')}
+            detail={repo.checkFailed ? 'The last online check failed.' : repo.behind + (repo.behind === 1 ? ' change' : ' changes') +
+              (repo.inProgress ? ' · Finish the current Git operation first.' : repo.ahead ? ' · Changes on both branches.' :
+                repo.dirty ? ' · Local edits block the download.' : ' ready to download.')}
             action="View project" open={() => openProject(repo.directory)} />)}
-          {!repoUpdates.length && <p>No new project changes found.</p>}
+          {!repoUpdates.length && <p>{!projectsReady ? 'Waiting for project data. Check Projects for the scan status.' :
+            !projects.length ? 'No local projects yet.' : failures.length ? 'Some online checks failed. See below.' :
+              !projects.some(repo => repo.remote) ? 'No projects have a linked online branch.' :
+                !projects.some(repo => repo.lastCheck) ? 'Choose Check now to look for new changes.' : 'No new changes found in checked projects.'}</p>}
         </div></section>
-        <section><h2>Tools and apps</h2><div id="software-updates">
-          {softwareUpdates.map(item => <UpdateRow key={item.id} label={item.name} detail={'Version ' + item.latest + ' is available.'}
+        <section><h2>Tools and apps <small>{softwareUpdates.length || ''}</small></h2><div id="software-updates">
+          {softwareUpdates.map(item => <UpdateRow key={item.id} label={item.name} detail={(item.version ? item.version + ' → ' : 'Available version ') + item.latest}
             action={item.manager ? 'See versions' : 'Managed elsewhere'} disabled={busy || !item.manager}
             open={event => manage(item, event.currentTarget)} />)}
           {!softwareUpdates.length && <p>{loading ? 'Looking for software…' : !software?.checkedAt ? 'Updates haven’t been checked yet.' :
-            items.some(item => item.updateState === 'unknown') ? 'No confirmed updates. Some sources couldn’t be checked.' :
+            unchecked.length ? 'No confirmed updates. Some sources couldn’t be checked.' :
               'Your detected tools and apps are up to date.'}</p>}
         </div></section>
-        {failures.length > 0 && <section><h2>Couldn’t check online</h2>
+        {(failures.length > 0 || unchecked.length > 0) && <section><h2 className="attention">Couldn’t check for updates</h2>
+          {unchecked.map(item => <UpdateRow key={item.id} label={item.name}
+            detail={item.installed === null ? 'Couldn’t detect the installed version.' : 'The latest version is unavailable.'}
+            action="Check software" disabled={busy} open={() => void check('updates', true)} />)}
           {failures.map(repo => <UpdateRow key={repo.directory} label={repo.name} detail="Check your connection or account access."
             action="View project" open={() => openProject(repo.directory)} />)}
         </section>}

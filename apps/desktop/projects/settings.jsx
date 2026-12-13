@@ -56,14 +56,14 @@ export function ProjectFolderSettings({ api, snapshot }) {
     <form className="appearance-section project-refresh-settings" onSubmit={saveInterval}>
       <div>
         <h3 id="local-refresh-title">Local status checks</h3>
-        <p id="local-refresh-help">Local checks run while the window is visible. Watched projects are checked online every 3 minutes while Dev Studio runs.</p>
+        <p id="local-refresh-help">Choose 1 to 60 minutes between local checks while the window is visible. Watched projects are checked online every 3 minutes while Dev Studio runs.</p>
       </div>
       <div className="controls wrapped">
         <label htmlFor="local-refresh-minutes">Check every</label>
         <Input id="local-refresh-minutes" type="number" min={1} max={60} step={1} required
-          disabled={busy || !snapshot} value={displayedInterval} onValueChange={setIntervalDraft}
+          disabled={busy || !snapshot} value={displayedInterval} onValueChange={value => { setIntervalDraft(value); setNotice(''); }}
           aria-describedby="local-refresh-help local-refresh-unit" />
-        <span id="local-refresh-unit">minutes</span>
+        <span id="local-refresh-unit">{Number(displayedInterval) === 1 ? 'minute' : 'minutes'}</span>
         <Button type="submit" disabled={busy || savedInterval === undefined || Number(displayedInterval) === savedInterval}>Save</Button>
       </div>
     </form>

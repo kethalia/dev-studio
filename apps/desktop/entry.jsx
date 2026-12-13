@@ -30,7 +30,7 @@ function Sidebar({ page, navigate, updates }) {
         {group.map(([id, label, Icon]) => <Button key={id} data-page={id} aria-current={page === id ? 'page' : undefined}
           onClick={() => navigate(id)}>
           <Icon className="nav-icon" size={19} aria-hidden="true" /><span>{label}</span>
-          {id === 'updates' && updates > 0 && <b id="update-count" aria-label={updates + ' updates'}>{updates}</b>}
+          {id === 'updates' && updates > 0 && <b id="update-count" aria-label={updates + (updates === 1 ? ' update' : ' updates')}>{updates > 99 ? '99+' : updates}</b>}
         </Button>)}
       </div>)}
     </nav>
@@ -45,7 +45,7 @@ function App({ api }) {
   const [filter, setFilter] = useState(null);
 
   function navigate(next) {
-    if (next !== page) window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
     setPage(next);
   }
 
@@ -58,7 +58,7 @@ function App({ api }) {
       <section id="knowledge" className="pane" aria-labelledby="knowledge-title" hidden={page !== 'knowledge'}>
         <KnowledgeScreen api={api.knowledge} repos={snapshot?.repos ?? []} active={page === 'knowledge'} openProjects={() => navigate('repositories')} />
       </section>
-      <SoftwareScreens api={api} shellDirty={shellDirty} page={page} projects={snapshot?.repos ?? []}
+      <SoftwareScreens api={api} shellDirty={shellDirty} page={page} projects={snapshot?.repos ?? []} projectsReady={Boolean(snapshot)}
         openProject={directory => { navigate('repositories'); setFilter({ directory }); }} setUpdateCount={setUpdates} />
       <section id="node" className="pane" aria-labelledby="node-title" hidden={page !== 'node'}>
         <NodeScreen active={page === 'node'} api={api} />

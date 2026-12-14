@@ -36,8 +36,12 @@ async function fixture(t) {
   return { root, git, repo, commit, write, hash, action, client, make };
 }
 
+function parseEvidence(packet) {
+  return JSON.parse(packet.prompt.split('BEGIN EVIDENCE\n').at(-1).split('\nEND EVIDENCE')[0]);
+}
+
 function answer(packet, patch = {}) {
-  const data = JSON.parse(packet.prompt.split('BEGIN EVIDENCE\n').at(-1).split('\nEND EVIDENCE')[0]);
+  const data = parseEvidence(packet);
   return JSON.stringify({
     revision: packet.hash, overview: 'Site', changes: data.commits.map(({ hash }) => ({ hash, impact: 'Updated' })),
     sections: [{ topic: 'Architecture', basis: 'observed', title: 'Entry', body: 'Run', path: 'main.ts', line: 1 }],
@@ -104,18 +108,34 @@ test('only validated, pinned reports advance the checkpoint and each commit rece
 });
 
 test('review batches respect first-parent ordering, changed HEAD, branch switches and rewritten histories', async t => {
-  const { action, repo, git, hash } = await fixture(t);
+  const { action, repo, git, hash, make } = await fixture(t);
   await action('scan');
+  const submit = packet => action('submit', { id: packet.id, provider: 'chat', response: answer(packet) });
+  await submit(await action('prepare'));
   const packet = await action('prepare');
   for (let i = 1; i <= 14; i++) await git('commit', '--allow-empty', '-m', 'Commit ' + i);
   const head = await git('rev-parse', 'HEAD');
-  await assert.rejects(action('submit', { id: packet.id, provider: 'chat', response: answer(packet) }), /project changed/);
+  await assert.rejects(submit(packet), /project changed/);
   const next = await plan(repo.directory, hash, head);
   assert.equal(next.remaining, 2);
   assert.equal(next.commits.length, 12);
   assert.equal(next.commits[0].subject, 'Commit 1');
   assert.equal(next.commits[11].hash, next.target);
   assert.equal((await plan(repo.directory, head, hash)).mode, 'reset');
+  await action('scan');
+  const partial = await submit(await action('prepare'));
+  assert.equal(partial.hash, head);
+  assert.equal(partial.report.hash, await git('rev-parse', 'HEAD~2'));
+  assert.equal(partial.next.pending, 2);
+  await submit(await action('prepare', { question: 'What is the current value?' }));
+  const reopened = (await make().list())[repo.directory];
+  assert.equal(reopened.questions[0].hash, head);
+  assert.equal(reopened.report.hash, partial.report.hash);
+  assert.equal(reopened.ledger.length, 2);
+  const caughtUp = await submit(await action('prepare'));
+  assert.equal(caughtUp.report.hash, head);
+  assert.equal(caughtUp.next.pending, 0);
+  assert.deepEqual(caughtUp.report.changes.map(c => c.subject), ['Commit 13', 'Commit 14']);
   await git('checkout', '-b', 'feature');
   await assert.rejects(action('scan'), /branch changed/);
 });
@@ -182,4 +202,28 @@ test('merge commits capture the integrated delta once without advancing on inval
   const data = JSON.parse(answer(packet));
   data.sections[0].line = 9000;
   await assert.rejects(action('submit', { provider: 'chat', id: packet.id, response: JSON.stringify(data) }), /incomplete/);
+});
+
+test('change previews exclude oversized and symlink contents even when the final file is eligible', async t => {
+  const { action, write, repo, commit } = await fixture(t);
+  await action('scan');
+  const first = await action('prepare');
+  await action('submit', { provider: 'chat', id: first.id, response: answer(first) });
+
+  const large = ['a.ts', 'b.ts', 'c.ts'];
+  for (const name of large) await write(name, 'OVERSIZED_SAMPLE\n' + 'x'.repeat(200000));
+  await write('main.ts', 'export const publicChange = true;');
+  await commit('Add large file and edit the entry point');
+  await fs.unlink(path.join(repo.directory, 'linked.ts'));
+  await write('linked.ts', 'export const ordinary = true;');
+  for (const name of large) await write(name, 'export const small = true;');
+  await commit('Replace large file and link with regular source');
+
+  await action('scan');
+  const packet = await action('prepare');
+  const { commits } = parseEvidence(packet);
+  assert.doesNotMatch(packet.prompt, /OVERSIZED_SAMPLE|\.env/);
+  assert.match(commits[0].patch, /publicChange/);
+  assert.match(packet.prompt, /ordinary/);
+  assert.match(packet.prompt, /small/);
 });

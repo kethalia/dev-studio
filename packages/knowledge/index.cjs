@@ -19,6 +19,14 @@ async function revision(repo) {
   return git(repo.directory, 'rev-parse', '--verify', 'HEAD^{commit}');
 }
 
+function sourceEntry(record) {
+  const match = record.match(/^100(?:644|755) blob ([a-f0-9]+)\s+(\d+)\t([^\x00-\x1f]+)$/);
+  if (!match) return null;
+  const [, oid, size, name] = match;
+  if (+size > 200000 || excluded.test(name) || !(source.test(name) || manifest.test(name))) return null;
+  return { name, oid, size: +size };
+}
+
 async function inventory(directory, hash) {
   const output = await git(directory, 'ls-tree', '-r', '-l', '-z', hash);
   const files = [];
@@ -26,13 +34,23 @@ async function inventory(directory, hash) {
   for (const record of output.split('\0')) {
     if (!record) continue;
     total++;
-    const match = record.match(/^100(?:644|755) blob ([a-f0-9]+)\s+(\d+)\t([^\x00-\x1f]+)$/);
-    if (!match) continue;
-    const [, oid, size, name] = match;
-    if (+size > 200000 || excluded.test(name) || !(source.test(name) || manifest.test(name))) continue;
-    files.push({ name, oid, size: +size });
+    const file = sourceEntry(record);
+    if (file) files.push(file);
   }
   return { files, total };
+}
+
+// A path can change size or type more than once in a review batch.
+async function patchFiles(directory, hash, names) {
+  if (!names.length) return [];
+  const allowed = new Set(names);
+  for (const ref of [hash + '^1', hash]) {
+    const tree = await git(directory, '--literal-pathspecs', 'ls-tree', '-l', '-z', ref, '--', ...names);
+    for (const row of tree.split('\0')) {
+      if (row && !sourceEntry(row)) allowed.delete(row.slice(row.indexOf('\t') + 1));
+    }
+  }
+  return [...allowed].slice(0, 3);
 }
 
 async function readFile(directory, file) {
@@ -113,7 +131,7 @@ async function evidence(repo, record, question, selected) {
     commit.files = allowed.slice(0, 24);
     commit.omitted = paths.length - commit.files.length;
     // Include bounded change evidence, including deleted lines, from eligible small blobs only.
-    const names = commit.files.filter(name => eligible.has(name)).slice(0, 3);
+    const names = await patchFiles(directory, commit.hash, commit.files.filter(name => eligible.has(name)));
     if (names.length) {
       const patch = await git(directory, '--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv',
         '--no-renames', '-U1', commit.hash + '^1', commit.hash, '--', ...names).catch(() => '');

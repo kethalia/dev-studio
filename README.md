@@ -63,6 +63,8 @@ Choose **Analyze project** to preview a request. The app samples committed files
 - **Packages** shows direct runtime and peer dependencies from up to 30 JavaScript package manifests and links matching package names to scanned projects. Name matches do not establish the version actually deployed.
 - **History** shows first-parent commits and saved analyses. A first guide covers the current revision. After a new scan, **Review changes** covers up to 12 subsequent commits in order. A merge represents the delta against its first parent. Repeat reviews to catch up. A rewritten or unavailable baseline triggers a fresh guide. There is no automatic AI backfill of earlier history.
 
+For an architecture review, check that the preview includes the entry point, the code that handles a request, and the code that reads or writes data. The automatic sample can miss these files. Open a citation to compare the explanation with the committed source. When reviews are pending, the guide can describe an older revision than the latest scan. **Ask** uses the scanned revision.
+
 The first sample uses up to 14 files. Manual selection supports up to 24 with a shared 54,000-character source budget. Lines and patches may be shortened. Incremental requests include commit subjects, changed paths, abbreviated patches and a summary of the last guide. See `packages/knowledge/report.cjs` for the versioned prompt and response contract. Each response must match the pinned revision, cite paths and line numbers from the samples and account for each supplied commit. Location validation does not establish the truth of an AI claim. Check the clickable citations and validate performance hypotheses against runtime measurements.
 
 CLI runs receive the preview on standard input in a temporary working directory. Claude Code runs in print mode with built-in tools disabled, strict MCP configuration and no session persistence. Codex uses ephemeral, read-only execution with shell, unified execution, Apps and web search disabled. Client configuration and company policies still apply. Dev Studio never requires an organization API token of its own. Provider processing, client logging, external integrations, usage charges and retention follow your workspace settings. Stopping a request cannot recall information already submitted.
@@ -71,7 +73,7 @@ Scan metadata, generated answers and the analysis log are stored locally under t
 
 ## In-app updates
 
-Releases through v0.8.8 have no pinned update key. Until the key pair is configured, the workflow continues to publish manual downloads with a SHA-256 checksum. It stops if only one key is configured or the previous feed was signed and the key is missing. Install the first keyed release through an approved channel to enable in-app installation of subsequent signed updates.
+Releases through v0.8.10 have no pinned update key. Until the key pair is configured, the workflow continues to publish manual downloads with a SHA-256 checksum. It stops if only one key is configured or the previous feed was signed and the key is missing. Install the first keyed release through an approved channel to enable in-app installation of subsequent signed updates.
 
 Dev Studio can publish updates without an Apple Developer membership. The free build uses local ad hoc Mac code signing and a separate Ed25519 signature from the Dev Studio publisher. Apple does not notarize this build. Gatekeeper or company policy can still prevent installation or launch.
 

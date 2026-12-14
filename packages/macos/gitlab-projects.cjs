@@ -6,7 +6,7 @@ const { cloneTarget, projectRemoteKey } = require('../core/repos.cjs');
 const { terminalEnvironment } = require('./zsh.cjs');
 
 const exec = promisify(execFile);
-const projectList = 'projects?membership=true&statistics=true&per_page=100&order_by=id&sort=asc';
+const pageSize = 100;
 
 function readProject(project, host, protocol) {
   const name = project?.path_with_namespace;
@@ -26,43 +26,61 @@ function readProject(project, host, protocol) {
   return { id: host + '/' + name.toLowerCase(), name, url, remotes, bytes: Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null };
 }
 
-async function listGitLabProjects() {
-  const { env } = await terminalEnvironment();
-  const run = async (...args) => (await exec('glab', args, {
-    cwd: os.homedir(), env: { ...env, GLAB_NO_PROMPT: '1' }, timeout: 90_000, maxBuffer: 32 * 1024 * 1024
+function gitLabError(error) {
+  if (error.code === 'ENOENT') return new Error('Install the GitLab CLI (glab) to use your GitLab account.');
+  if (/auth login|not logged in|401 Unauthorized/i.test(error.stderr ?? '')) {
+    return new Error('Run glab auth login to connect your GitLab account, then refresh.');
+  }
+  return new Error('Couldn’t load your GitLab repositories. Check your connection and GitLab CLI access.');
+}
+
+async function connectGitLab({ env, run } = {}) {
+  env ??= (await terminalEnvironment()).env;
+  run ??= async (...args) => (await exec('glab', args, {
+    cwd: os.homedir(), env: { ...env, GLAB_NO_PROMPT: '1' }, timeout: 30_000, maxBuffer: 8 * 1024 * 1024
   })).stdout.trim();
   try {
     const configuredHost = env.GITLAB_HOST || env.GITLAB_URI || env.GL_HOST || await run('config', 'get', 'host') || 'gitlab.com';
     const host = new URL(configuredHost.includes('://') ? configuredHost : 'https://' + configuredHost).host;
-    const protocol = await run('config', 'get', 'git_protocol', '--host', host).catch(() => '');
-    const request = (endpoint, ...args) => run('api', '--hostname', host, endpoint, ...args);
-    let list;
-    try {
-      const output = await request(projectList, '--paginate', '--output', 'ndjson');
-      list = output.split('\n').filter(Boolean).map(line => JSON.parse(line));
-    } catch (error) {
-      // Older versions of glab do not have NDJSON output.
-      if (!/unknown flag: --output/i.test(error.stderr ?? '')) throw error;
-      list = [];
-      for (let page = 1; ; page++) {
-        const batch = JSON.parse(await request(projectList + '&page=' + page));
-        list.push(...batch);
-        if (batch.length < 100) break;
+    const [protocol, user] = await Promise.all([
+      run('config', 'get', 'git_protocol', '--host', host).catch(() => ''),
+      run('api', '--hostname', host, 'user')
+    ]);
+    const account = JSON.parse(user).id;
+    if (!Number.isSafeInteger(account)) throw new Error();
+    return {
+      identity: [host, account, protocol],
+      load: options => listGitLabProjects({ ...options, run, host, protocol }),
+      async size(project) {
+        const endpoint = 'projects/' + encodeURIComponent(project.name) + '?statistics=true';
+        const raw = JSON.parse(await run('api', '--hostname', host, endpoint));
+        const found = readProject(raw, host, protocol);
+        return found?.id === project.id ? found.bytes : null;
       }
-    }
-    const projects = new Map();
-    for (const raw of list) {
-      const project = readProject(raw, host, protocol);
-      if (project) projects.set(project.id, project);
-    }
-    return [...projects.values()].sort((a, b) => a.name.localeCompare(b.name));
+    };
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('Install the GitLab CLI (glab) to use your GitLab account.');
-    if (/auth login|not logged in|401 Unauthorized/i.test(error.stderr ?? '')) {
-      throw new Error('Run glab auth login to connect your GitLab account, then refresh.');
-    }
-    throw new Error('Couldn’t load your GitLab repositories. Check your connection and GitLab CLI access.');
+    throw gitLabError(error);
   }
 }
 
-module.exports = { listGitLabProjects, readProject };
+async function listGitLabProjects({ run, host, protocol, page, query, groups = [] }) {
+  // Plain JSON pages work even on glab versions without --output.
+  const params = new URLSearchParams({ membership: true, per_page: pageSize, order_by: 'id', sort: 'asc', page });
+  if (query) {
+    params.set('search', query);
+    params.set('search_namespaces', 'true');
+  }
+  try {
+    const batch = JSON.parse(await run('api', '--hostname', host, 'projects?' + params));
+    if (!Array.isArray(batch)) throw new Error();
+    const prefixes = groups.filter(group => group.startsWith(host + '/')).map(group => group + '/');
+    const projects = batch.filter(raw => !prefixes.length || raw?.namespace?.kind !== 'user')
+      .map(raw => readProject(raw, host, protocol))
+      .filter(project => project && (!prefixes.length || prefixes.some(prefix => project.id.startsWith(prefix))));
+    return { projects, hasMore: batch.length === pageSize };
+  } catch (error) {
+    throw gitLabError(error);
+  }
+}
+
+module.exports = { connectGitLab, listGitLabProjects, readProject };

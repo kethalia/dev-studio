@@ -81,7 +81,7 @@ test('saves project folders, the clone default, and local refresh timing across 
   assert.equal((await loadProjectFolders(file, initial)).read().localRefreshMinutes, 1);
   await fs.writeFile(file, JSON.stringify({ folders: [initial], defaultFolder: initial }));
   const preferences = await loadProjectFolders(file, initial);
-  assert.deepEqual(preferences.read(), { folders: [initial], defaultFolder: initial, localRefreshMinutes: 1 });
+  assert.deepEqual(preferences.read(), { folders: [initial], defaultFolder: initial, githubOrganizations: [], gitlabGroups: [], localRefreshMinutes: 1 });
   for (const invalid of [0, 61, 1.5, '5']) {
     await assert.rejects(preferences.setLocalRefreshMinutes(invalid), /whole number/);
   }
@@ -91,12 +91,12 @@ test('saves project folders, the clone default, and local refresh timing across 
   await assert.rejects(preferences.setDefault(temp), /no longer on your list/);
   await preferences.setDefault(work);
   const reopened = await loadProjectFolders(file, initial);
-  assert.deepEqual(reopened.read(), { folders: [initial, work], defaultFolder: work, localRefreshMinutes: 5 });
+  assert.deepEqual(reopened.read(), { folders: [initial, work], defaultFolder: work, githubOrganizations: [], gitlabGroups: [], localRefreshMinutes: 5 });
   await reopened.remove(work);
-  assert.deepEqual(reopened.read(), { folders: [initial], defaultFolder: initial, localRefreshMinutes: 5 });
+  assert.deepEqual(reopened.read(), { folders: [initial], defaultFolder: initial, githubOrganizations: [], gitlabGroups: [], localRefreshMinutes: 5 });
   assert.equal((await fs.stat(work)).isDirectory(), true);
   await reopened.remove(initial);
-  assert.deepEqual((await loadProjectFolders(file, initial)).read(), { folders: [], defaultFolder: null, localRefreshMinutes: 5 });
+  assert.deepEqual((await loadProjectFolders(file, initial)).read(), { folders: [], defaultFolder: null, githubOrganizations: [], gitlabGroups: [], localRefreshMinutes: 5 });
 });
 
 test('scans multiple folders once per repository and reports unavailable folders', async t => {

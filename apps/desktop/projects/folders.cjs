@@ -6,12 +6,39 @@ function validRefreshInterval(minutes) {
   return Number.isInteger(minutes) && minutes >= 1 && minutes <= 60;
 }
 
+function normalizeOrganizations(organizations) {
+  if (!Array.isArray(organizations)) throw new Error('Enter GitHub organization names.');
+  const names = organizations.map(value => typeof value === 'string' ? value.trim().toLowerCase() : '');
+  if (names.some(name => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 39)) {
+    throw new Error('Enter GitHub organization names without URLs or repository paths.');
+  }
+  return [...new Set(names)];
+}
+
+function normalizeGroups(groups) {
+  if (!Array.isArray(groups)) throw new Error('Enter GitLab group paths.');
+  const normalized = groups.map(group => {
+    const [host, ...parts] = typeof group === 'string' ? group.trim().toLowerCase().replace(/\/+$/, '').split('/') : [];
+    if (!host || !/^[a-z0-9.-]+(:[0-9]+)?$/.test(host) || !parts.length ||
+        parts.some(part => !/^[a-z0-9_-][a-z0-9_.-]*$/.test(part))) {
+      throw new Error('Enter each GitLab host and group path as host/group or host/group/subgroup.');
+    }
+    if (!URL.canParse('https://' + host)) throw new Error('Enter a valid GitLab host.');
+    return new URL('https://' + host).host + '/' + parts.join('/');
+  });
+  return [...new Set(normalized)];
+}
+
 async function loadProjectFolders(file, initialFolder) {
   function normalize(value) {
     const folders = [...new Set(value.folders.filter(folder => typeof folder === 'string' &&
       path.isAbsolute(folder) && !folder.includes('\0')).map(folder => path.resolve(folder)))];
+    let githubOrganizations = [];
+    try { githubOrganizations = normalizeOrganizations(value.githubOrganizations ?? []); } catch { /* Ignore malformed saved filters. */ }
+    let gitlabGroups = [];
+    try { gitlabGroups = normalizeGroups(value.gitlabGroups ?? []); } catch { /* Ignore malformed saved filters. */ }
     return {
-      folders,
+      folders, githubOrganizations, gitlabGroups,
       defaultFolder: folders.includes(value.defaultFolder) ? value.defaultFolder : folders[0] ?? null,
       localRefreshMinutes: validRefreshInterval(value.localRefreshMinutes) ? value.localRefreshMinutes : 1
     };
@@ -26,7 +53,8 @@ async function loadProjectFolders(file, initialFolder) {
   let settings = normalize({ ...saved, folders: Array.isArray(saved?.folders) ? saved.folders : [initialFolder] });
 
   return {
-    read: () => ({ ...settings, folders: [...settings.folders] }),
+    read: () => ({ ...settings, folders: [...settings.folders],
+      githubOrganizations: [...settings.githubOrganizations], gitlabGroups: [...settings.gitlabGroups] }),
     async add(folder) {
       const resolved = await fs.realpath(folder);
       if (!(await fs.stat(resolved)).isDirectory()) throw new Error('Choose a folder to add.');
@@ -43,6 +71,12 @@ async function loadProjectFolders(file, initialFolder) {
     async setDefault(folder) {
       requireFolder(folder);
       await save({ ...settings, defaultFolder: folder });
+    },
+    async setGitHubOrganizations(organizations) {
+      await save({ ...settings, githubOrganizations: normalizeOrganizations(organizations) });
+    },
+    async setGitLabGroups(groups) {
+      await save({ ...settings, gitlabGroups: normalizeGroups(groups) });
     },
     async setLocalRefreshMinutes(minutes) {
       if (!validRefreshInterval(minutes)) throw new Error('Enter a whole number from 1 to 60 minutes.');

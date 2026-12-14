@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { catalogPageSize } from './use-catalog.jsx';
 import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { ChevronRight, Download, RefreshCw } from 'lucide-react';
@@ -57,7 +58,7 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
   const available = sources.flatMap(source => source.available ?? []);
   const remaining = estimatedSizes(available);
   const loaded = catalogs.some(catalog => catalog.projects);
-  const incomplete = catalogs.filter(catalog => !catalog.projects || catalog.error);
+  const incomplete = catalogs.filter(catalog => !catalog.projects || catalog.error || catalog.hasMore);
   const projected = storage && loaded && {
     bytes: storage.bytes + remaining.bytes,
     unknown: storage.unknown + remaining.unknown
@@ -83,9 +84,10 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
           <dl className="storage-totals">
             <StorageTotal label="On this Mac" partial={localIncomplete} data={storage} count={localCount}
               fallback={loading ? 'Measuring disk usage…' : storageError} />
-            {sources.map(({ id, label, available, loading, error }) => <StorageTotal key={id}
+            {sources.map(({ id, label, available, loading, error, hasMore }) => <StorageTotal key={id}
               label={label + ' to clone'} data={available && estimatedSizes(available)} count={available?.length}
-              estimate fallback={loading ? 'Loading…' : error ? (available ? 'Refresh failed' : 'List unavailable') : ''} />)}
+              estimate partial={hasMore || Boolean(error)} fallback={loading ? 'Loading…' : error ? (available ? 'Refresh failed' : 'List unavailable') :
+                hasMore ? 'More to load' : !available ? 'Open the ' + label + ' tab to load' : ''} />)}
             <StorageTotal label="Extra for remaining clones" partial={incomplete.length > 0} data={loaded ? remaining : null}
               count={loaded ? available.length : null} estimate />
             <StorageTotal label="Total after cloning" total partial={localIncomplete || incomplete.length > 0} data={projected}
@@ -95,11 +97,11 @@ export function StorageSummary({ storage, localCount, catalogs, cloned, loading,
             {formatSize(storage.volume.available)} available of {formatSize(storage.volume.capacity)} on the default clone drive ({folder}).
           </p>}
           {localIncomplete && <p>Some project locations couldn’t be read. Local and projected totals may be incomplete.</p>}
-          {projected && incomplete.length > 0 && <p>Projected total uses the last available lists. {incomplete.map(catalog => catalog.label).join(' and ')} data may be incomplete.</p>}
+          {projected && incomplete.length > 0 && <p>Projected total includes only loaded repositories with known sizes. {incomplete.map(catalog => catalog.label).join(' and ')} data may be incomplete.</p>}
           <p>Estimates exclude unknown sizes. Clones may take more space.</p>
-          {loaded && <Disclosure label="All repositories, including those already cloned">
+          {loaded && <Disclosure label="Loaded repositories, including those already cloned">
             <dl className="storage-totals">
-              {catalogs.map(({ id, label, projects }) => <StorageTotal key={id} label={label}
+              {catalogs.map(({ id, label, projects, hasMore, error }) => <StorageTotal key={id} label={label} partial={hasMore || Boolean(error)}
                 data={projects && estimatedSizes(projects)} count={projects?.length} estimate />)}
             </dl>
           </Disclosure>}
@@ -124,11 +126,17 @@ function StorageTotal({ label, data, count, estimate, fallback, total, partial }
   </div>;
 }
 
-export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, query, requestClone }) {
-  const [limit, setLimit] = useState(50);
-  useEffect(() => setLimit(50), [query]);
+export function RemoteProjects({ label, projects, loading, error, cloned, hasFolder, busy, query, requestClone,
+  fetchedAt, hasMore, onMore, onRetry }) {
   const available = projects?.filter(project => !cloned.has(project.id)) ?? [];
-  const visible = available.filter(project => project.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const searching = Boolean(query.trim());
+  // Clearing a search can reveal many cached pages at once.
+  const [limit, setLimit] = useState(catalogPageSize);
+  const moreCached = available.length > limit;
+  function showMore() {
+    setLimit(limit + catalogPageSize);
+    if (!moreCached) onMore();
+  }
   return <>
     {error?.includes('auth login') && <div role="status" className="callout">
       <strong>Connect your {label} account</strong>
@@ -136,20 +144,27 @@ export function RemoteProjects({ label, projects, loading, error, cloned, hasFol
       <code>{label === 'GitHub' ? 'gh' : 'glab'} auth login</code>
       <p>Follow the prompts, then choose Refresh {label} above.</p>
     </div>}
-    <output aria-live="polite">{loading ? 'Loading ' + label + ' repositories…' : error?.includes('auth login') ? '' : error}</output>
+    {projects && <p className="catalog-status">{projects.length} loaded · Updated {new Date(fetchedAt).toLocaleTimeString()}
+      {hasMore && !loading && ' · More available'}</p>}
+    <output aria-live="polite">{loading ? (searching ? 'Searching ' : 'Loading ') + label + ' repositories…' : error?.includes('auth login') ? '' : error}</output>
+    {error && !loading && <div className="controls wrapped catalog-warning">
+      {projects && <span>{hasMore ? 'Partial list.' : 'Showing the last available list.'}</span>}
+      <Button onClick={onRetry}>Retry</Button>
+    </div>}
     {!hasFolder && Boolean(available.length) && <p className="github-folder-notice">
       Set up a project folder in Settings before cloning a repository.
     </p>}
     {projects && <div className="project-list">
       <div className="github-project-row github-project-head"><span>Available to clone</span><span>{label} size</span><span /></div>
-      {visible.slice(0, limit).map(project => <div key={project.id} className="github-project-row">
+      {available.slice(0, limit).map(project => <div key={project.id} className="github-project-row">
         <strong>{project.name}</strong>
-        <span>{project.bytes === null ? 'Unavailable' : '≈ ' + formatSize(project.bytes)}</span>
-        <Action icon={Download} disabled={!hasFolder || busy || loading} aria-label={'Clone ' + project.name}
+        <span>{project.bytes === null ? (label === 'GitLab' ? 'Check on clone' : 'Unavailable') : '≈ ' + formatSize(project.bytes)}</span>
+        <Action icon={Download} disabled={!hasFolder || busy} aria-label={'Clone ' + project.name}
           onClick={() => requestClone(project)}>Clone</Action>
       </div>)}
-      {!visible.length && projects && <p className="empty">{available.length ? 'No repositories match your search.' : 'No additional repositories to clone.'}</p>}
-      {visible.length > limit && <div className="empty"><Button onClick={() => setLimit(limit + 50)}>Show more repositories</Button></div>}
+      {!available.length && !loading && !error && <p className="empty">{hasMore ? 'No matches in the loaded pages.' :
+        searching ? 'No repositories match your search.' : 'No additional repositories to clone.'}</p>}
+      {(moreCached || (hasMore && !error)) && <Button className="catalog-more" disabled={loading} onClick={showMore}>Load more repositories</Button>}
     </div>}
   </>;
 }

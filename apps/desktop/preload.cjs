@@ -8,14 +8,17 @@ function listen(channel, callback) {
 
 contextBridge.exposeInMainWorld('studio', {
   scan: () => ipcRenderer.invoke('repositories:scan'),
-  projectCatalog: provider => ipcRenderer.invoke('repositories:catalog', provider),
+  projectCatalog: (provider, options) => ipcRenderer.invoke('repositories:catalog', provider, options),
+  gitlabSize: (id, query) => ipcRenderer.invoke('repositories:gitlabSize', id, query),
   projectStorage: () => ipcRenderer.invoke('repositories:storage'),
-  cloneRemote: (provider, id, folder) => ipcRenderer.invoke('repositories:cloneRemote', provider, id, folder),
+  cloneRemote: (provider, id, folder, query) => ipcRenderer.invoke('repositories:cloneRemote', provider, id, folder, query),
   clone: (url, folder) => ipcRenderer.invoke('repositories:clone', url, folder),
   projectFolders: {
     add: () => ipcRenderer.invoke('repositories:addFolder'),
     remove: folder => ipcRenderer.invoke('repositories:removeFolder', folder),
     setDefault: folder => ipcRenderer.invoke('repositories:setDefaultFolder', folder),
+    setGitHubOrganizations: names => ipcRenderer.invoke('repositories:setGitHubOrganizations', names),
+    setGitLabGroups: groups => ipcRenderer.invoke('repositories:setGitLabGroups', groups),
     setLocalRefreshMinutes: minutes => ipcRenderer.invoke('repositories:setLocalRefreshMinutes', minutes)
   },
   operate: (operation, directories) => ipcRenderer.invoke('repositories:operate', operation, directories),

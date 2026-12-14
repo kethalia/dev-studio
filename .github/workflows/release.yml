@@ -20,7 +20,7 @@ jobs:
   macos:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - name: Check out release commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -58,34 +58,66 @@ jobs:
           npm ci
           npm test
 
-      - name: Build and verify macOS app
+      - name: Set version and build renderer
         if: steps.release.outputs.published != 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           npm version "$VERSION" --allow-same-version --no-git-tag-version --ignore-scripts
-          npm run package:mac
+          npm run build:ui
+
+      - name: Package with free ad hoc signing
+        if: steps.release.outputs.published != 'true' && vars.DEV_STUDIO_DEVELOPER_ID != 'true'
+        env:
+          DEV_STUDIO_RELEASE: '1'
+          DEV_STUDIO_UPDATE_PUBLIC_KEY: ${{ vars.DEV_STUDIO_UPDATE_PUBLIC_KEY }}
+        run: node scripts/package-mac.mjs
+
+      - name: Package with Developer ID and Apple notarization
+        if: steps.release.outputs.published != 'true' && vars.DEV_STUDIO_DEVELOPER_ID == 'true'
+        env:
+          DEV_STUDIO_UPDATE_PUBLIC_KEY: ${{ vars.DEV_STUDIO_UPDATE_PUBLIC_KEY }}
+          MAC_CERTIFICATE_P12_BASE64: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/distribute-mac.sh
+
+      - name: Verify the packaged app and final ZIP
+        if: steps.release.outputs.published != 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DEVELOPER_ID: ${{ vars.DEV_STUDIO_DEVELOPER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
           bundle="dist/Dev Studio-darwin-arm64/Dev Studio.app"
           test "$(lipo -archs "$bundle/Contents/MacOS/Dev Studio")" = arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")" = "$VERSION"
 
-      - name: Prepare release assets
-        if: steps.release.outputs.published != 'true'
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
           mkdir -p dist/release
           ditto -c -k --sequesterRsrc --keepParent \
             "dist/Dev Studio-darwin-arm64/Dev Studio.app" dist/release/Dev-Studio-arm64.zip
-          cd dist/release
-          unzip -tq Dev-Studio-arm64.zip
-          shasum -a 256 Dev-Studio-arm64.zip > Dev-Studio-arm64.zip.sha256
-          node -e 'const { VERSION, TAG, GITHUB_SERVER_URL, GITHUB_REPOSITORY } = process.env;
-            process.stdout.write(JSON.stringify({
-              version: VERSION,
-              downloadUrl: GITHUB_SERVER_URL + "/" + GITHUB_REPOSITORY + "/releases/download/" + TAG + "/Dev-Studio-arm64.zip"
-            }) + "\n");' > release.json
+          unzip -tq dist/release/Dev-Studio-arm64.zip
+          node -e 'require("./packages/macos/self-update.cjs").verifyBundle(
+            "dist/release/Dev-Studio-arm64.zip",
+            process.env.DEVELOPER_ID === "true" ? process.env.APPLE_TEAM_ID : null,
+            process.env.VERSION
+          ).catch(error => { console.error(error.message); process.exitCode = 1; });'
+          extracted="dist/release/expanded/Dev Studio.app"
+          if [[ "$DEVELOPER_ID" == true ]]; then
+            xcrun stapler validate "$extracted"
+          else
+            test -x "$extracted/Contents/MacOS/Dev Studio Updater"
+            codesign --verify --strict "$extracted/Contents/MacOS/Dev Studio Updater"
+          fi
+
+      - name: Sign version, download URL and ZIP checksum with Ed25519
+        if: steps.release.outputs.published != 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DEV_STUDIO_UPDATE_PRIVATE_KEY: ${{ secrets.DEV_STUDIO_UPDATE_PRIVATE_KEY }}
+        run: node scripts/sign-release.cjs
 
       - name: Publish GitHub release
         if: steps.release.outputs.published != 'true'

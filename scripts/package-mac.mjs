@@ -58,7 +58,7 @@ if (process.platform === 'darwin') {
     if (distribution) {
       const requirement = 'anchor apple generic and identifier "com.kethalia.devstudio" and ' +
         'certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "' + teamId + '"';
-      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--test-requirement=' + requirement, bundle]);
+      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', '=' + requirement, bundle]);
       execFileSync('/usr/bin/xcrun', ['stapler', 'validate', bundle], { stdio: 'inherit' });
       execFileSync('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=2', bundle], { stdio: 'inherit' });
       continue;

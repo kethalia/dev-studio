@@ -62,6 +62,9 @@ test('macOS preflight checks publisher team, app version, architecture and Gatek
   };
   await verifyBundle(file, 'ABC1234567', '1.0.1', run);
   assert.deepEqual(calls.map(([cmd]) => cmd), ['ditto', 'codesign', 'codesign', 'PlistBuddy', 'file', 'spctl']);
+  // codesign reads a requirement without a leading '=' as a file path.
+  assert.equal(calls[2][1].at(-3), '-R');
+  assert.match(calls[2][1].at(-2), /^=anchor apple generic/);
   assert.match(calls[2][1].join(' '), /com\.kethalia\.devstudio.*ABC1234567/);
   assert.ok(calls[4][1].at(-1).endsWith('Contents/MacOS/Dev Studio'));
   await assert.rejects(verifyBundle(file, 'ABC1234567', '1.0.2', run), /verify/);
@@ -298,6 +301,12 @@ test('Mac installer refuses a substituted app, swaps signed copies and can resto
       const { stderr } = await run('/usr/bin/codesign', ['-dv', '--verbose=4', bundle]);
       bundles.push(bundle);
       hashes.push(stderr.match(/^CDHash=([a-f0-9]{40})$/m)[1]);
+    }
+    if (process.arch === 'arm64') {
+      const archive = path.join(dir, 'release.zip');
+      await run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', bundles[1], archive]);
+      const verified = await verifyBundle(archive, null, '1.0.1');
+      assert.equal(verified.hash, hashes[1]);
     }
     assert.notEqual(hashes[0], hashes[1]);
     await run(helper, [...bundles, ...hashes]);

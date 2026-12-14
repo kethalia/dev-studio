@@ -46,7 +46,7 @@ async function verify(bundle, app, version) {
   if (!/\barm64\b/.test(architecture)) throw new Error('This release does not include an Apple-silicon build.');
   try {
     await exec('/usr/bin/codesign', ['--verify', '--deep', '--strict',
-      '--test-requirement=' + publisherRequirement(app), bundle], { timeout: 60_000 });
+      '-R', '=' + publisherRequirement(app), bundle], { timeout: 60_000 });
   } catch {
     throw new Error('The app’s publisher signature could not be verified.');
   }

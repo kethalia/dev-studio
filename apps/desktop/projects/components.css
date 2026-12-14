@@ -20,12 +20,11 @@
 .base-checkbox[data-disabled] { opacity: .46; cursor: default; }
 .base-checkbox-indicator { display: flex; }
 .project-folder-settings { margin-bottom: 16px; }
-.project-folder-settings > button { margin-top: 14px; }
+.folder-heading { display: flex; justify-content: space-between; align-items: center; }
 .project-folder-list { margin: 14px 0 0; padding: 0; list-style: none; }
 .project-folder-list li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 14px;
   padding: 10px 0;
@@ -65,8 +64,8 @@
 }
 .clone-folder-option[data-highlighted] { background: var(--hover); }
 
-.project-refresh-settings { margin-top: 16px; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: 0; }
-.project-refresh-settings .controls input { flex: 0 0 5rem; }
+.project-refresh-settings { margin-top: 4px; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: 0; }
+.project-refresh-settings .controls input { width: 5rem; flex: none; }
 .github-project-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(106px, .3fr) 92px;
@@ -129,8 +128,10 @@
 .incoming, .project-watch[aria-pressed=true] { color: var(--accent-text); }
 .project-size { width: 13%; min-width: 64px; text-align: end; margin-right: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .project-action { width: 108px; flex: none; }
-.toolbar { margin: 0 0 14px; }
-.toolbar .search-control { flex: 1; }
+#repos .empty strong { color: var(--ink); display: block; font-size: 15px; }
+.project-focus { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; margin-bottom: 6px; border-radius: 10px; background: var(--section); }
+.project-focus > div { min-width: 0; }
+.project-focus small { display: block; overflow-wrap: anywhere; margin-top: 2px; }
 .callout code { display: block; padding: 10px 12px; background: var(--canvas); border-radius: 6px; margin-block: 10px; color: var(--ink); user-select: all; }
 .storage-card {
   position: sticky;
@@ -157,13 +158,16 @@
   --forest: light-dark(#334f46, #172c28);
 }
 .hills { display: block; width: 100%; }
-.storage-caption { padding: 21px; }
+.storage-caption { padding: 18px; }
 .storage-caption > strong { font: 500 36px/1.2 Georgia, "Liberation Serif", serif; letter-spacing: -.045em; }
 .free-space { padding-top: 16px; border-top: 1px solid var(--border); margin-top: 15px; }
 .storage-caption button { padding-inline: 0; margin-top: 8px; }
 .storage-totals > div { display: grid; gap: 2px 6px; grid-template-columns: 1fr auto; padding: 9px 0; border-top: 1px solid var(--line); }
-.storage-totals dd { margin: 0; }
-.storage-totals dd:last-child { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.storage-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.storage-totals .storage-total { padding: 12px; border: 0; border-radius: 8px; background: var(--section); }
+.storage-total dt, .storage-total strong { font-size: 15px; font-weight: 630; }
+.storage-total strong { color: var(--accent-text); }
+.storage-totals dd + dd { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
 @media (max-width: 1030px) {
   .project-board { display: flex; flex-direction: column-reverse; gap: 8px; align-items: stretch; }
   .storage-card { position: static; border: 0; border-radius: 8px; }

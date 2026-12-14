@@ -37,11 +37,15 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
   const [expanded, setExpanded] = useState({});
   const installed = new Set(state.versions);
   const majors = groupVersions(releases, installed, onlyInstalled);
-  const controls = (key, initial) => ({
-    multiple: true,
-    value: expanded[key] ?? initial,
-    onValueChange: value => setExpanded(previous => ({ ...previous, [key]: value }))
-  });
+  // Keep the user's browsing position separate from the installed-only view.
+  const controls = (group, initial) => {
+    const key = onlyInstalled ? 'installed-' + group : group;
+    return {
+      multiple: true,
+      value: expanded[key] ?? initial,
+      onValueChange: value => setExpanded(previous => ({ ...previous, [key]: value }))
+    };
+  };
   const installedIn = patches => patches.filter(entry => installed.has(entry.version)).length;
   const initialMajors = [...majors].filter(([, minors]) => installedIn([...minors.values()].flat())).map(([major]) => 'major-' + major);
 
@@ -55,8 +59,10 @@ function VersionTree({ releases, state, onlyInstalled, catalogBusy, busy, change
         <Accordion.Root {...controls(key, initialMinors)}>
           {[...minors].map(([minor, patches]) => {
             const minorKey = 'minor-' + minor;
+            const installedCount = installedIn(patches);
+            const patchCount = patches.length + (patches.length === 1 ? ' patch' : ' patches');
             return <VersionItem key={minorKey} value={minorKey} className="version-minor" label={minor}
-              detail={installedIn(patches) ? installedIn(patches) + ' installed' : patches.length + (patches.length === 1 ? ' release' : ' releases')}>
+              detail={installedCount && !onlyInstalled ? patchCount + ' · ' + installedCount + ' installed' : patchCount}>
               {patches.map(entry => {
                 const version = entry.version;
                 const currentDefault = version === state.defaultVersion;
@@ -158,7 +164,7 @@ export function NodeScreen({ api, active }) {
       const next = await action();
       loaded.current = true;
       setState(next);
-      setMessage(next.available ? success : 'Install nvm and make it available in your terminal to manage Node.js here.');
+      setMessage(next.available ? success : '');
       return next.available;
     } catch (error) {
       setFailed(true);
@@ -202,10 +208,12 @@ export function NodeScreen({ api, active }) {
       dismiss={message && state?.available ? () => { setMessage(''); setFailed(false); } : undefined}>
       {message || (catalogError && state?.available ? 'Online releases could not be loaded. Refresh versions to try again.' : '')}
     </Feedback>
-    {state?.available === false && <Action icon={ExternalLink} className="link-button"
-      onClick={() => void api.software.open('https://github.com/nvm-sh/nvm#installing-and-updating').catch(error => setMessage(cleanError(error)))}>
-      Open nvm setup
-    </Action>}
+    {state?.available === false && <section className="empty node-setup">
+      <h2>Node Version Manager wasn’t detected</h2>
+      <p>Dev Studio uses nvm to install and switch versions. Follow the setup instructions, then refresh versions here.</p>
+      <Action icon={ExternalLink} onClick={() => void api.software.open('https://github.com/nvm-sh/nvm#installing-and-updating')
+        .catch(error => { setFailed(true); setMessage(cleanError(error)); })}>Open nvm setup</Action>
+    </section>}
     {state?.available && <>
       {message && catalogError && <p className="attention catalog-warning">Only installed versions are shown. Refresh versions to retry the online list.</p>}
       <div className="node-summary">

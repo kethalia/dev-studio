@@ -2,21 +2,23 @@
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 21px 24px;
+  padding: 18px 22px;
 }
 .appearance-panel h2 { font-size: 19px; }
 .appearance-section {
   display: grid;
-  gap: 12px;
-  padding: 17px 0;
+  gap: 16px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.appearance-section:last-of-type { border: 0; padding-bottom: 4px; }
+.appearance-section:last-of-type { border-bottom: 0; padding-bottom: 4px; }
 .appearance-section h3 { margin: 0; font-size: 14px; }
 .appearance-section p { font-size: 13px; }
 .theme-mode-group {
   display: inline-flex;
-  justify-self: start;
+  justify-self: end;
   flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
@@ -38,7 +40,7 @@
 }
 .palette-options {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(92px, 1fr));
   gap: 9px;
 }
 .palette-options .palette-option {
@@ -77,7 +79,10 @@
 }
 .palette-label svg { flex: none; color: var(--accent-text); }
 .appearance-message { margin: 9px 0 0; }
-@media (max-width: 960px) {
+@media (max-width: 1050px) {
+  .appearance-section:has(.palette-options), .appearance-section.project-refresh-settings { grid-template-columns: 1fr; gap: 10px; }
+}
+@media (max-width: 830px) {
   .appearance-panel { padding: 16px; }
   .palette-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

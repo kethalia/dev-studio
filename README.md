@@ -68,7 +68,7 @@ Scan metadata, generated answers and the analysis log are stored locally under t
 
 ## In-app updates
 
-The v0.8.6 Knowledge pilot uses the existing ad hoc release path. It ships without a pinned update key, so install the first keyed release through an approved channel. The following instructions cover builds with the signed release workflow enabled.
+Releases through v0.8.8 have no pinned update key. Until the key pair is configured, the workflow continues to publish manual downloads with a SHA-256 checksum. It stops if only one key is configured or the previous feed was signed and the key is missing. Install the first keyed release through an approved channel to enable in-app installation of subsequent signed updates.
 
 Dev Studio can publish updates without an Apple Developer membership. The free build uses local ad hoc Mac code signing and a separate Ed25519 signature from the Dev Studio publisher. Apple does not notarize this build. Gatekeeper or company policy can still prevent installation or launch.
 

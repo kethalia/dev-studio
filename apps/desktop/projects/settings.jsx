@@ -34,8 +34,11 @@ export function ProjectFolderSettings({ api, snapshot }) {
   }
 
   return <section className="appearance-panel project-folder-settings" aria-labelledby="project-folders-title">
-    <h2 id="project-folders-title">Project folders</h2>
-    <p>Dev Studio looks for Git projects in these folders. Choose a destination each time you clone. Stopping a scan leaves your files on disk.</p>
+    <div className="folder-heading">
+      <h2 id="project-folders-title">Project folders</h2>
+      <Action icon={FolderPlus} disabled={busy || !snapshot} onClick={() => void change(() => api.add())}>Add folder</Action>
+    </div>
+    <p>Choose a default folder for clones. Stopping a scan leaves your files on disk.</p>
     {folders.length > 0 && <ul className="project-folder-list">
       {folders.map(folder => <li key={folder}>
         <div className="project-folder-path">
@@ -52,11 +55,10 @@ export function ProjectFolderSettings({ api, snapshot }) {
       </li>)}
     </ul>}
     {snapshot && !folders.length && <p>Add a folder to start finding projects.</p>}
-    <Action icon={FolderPlus} disabled={busy || !snapshot} onClick={() => void change(() => api.add())}>Add folder</Action>
     <form className="appearance-section project-refresh-settings" onSubmit={saveInterval}>
       <div>
         <h3 id="local-refresh-title">Local status checks</h3>
-        <p id="local-refresh-help">Choose 1 to 60 minutes between local checks while the window is visible. Watched projects are checked online every 3 minutes while Dev Studio runs.</p>
+        <p id="local-refresh-help">Check every 1–60 minutes while visible. Watched projects also check online every 3 minutes while Dev Studio runs.</p>
       </div>
       <div className="controls wrapped">
         <label htmlFor="local-refresh-minutes">Check every</label>

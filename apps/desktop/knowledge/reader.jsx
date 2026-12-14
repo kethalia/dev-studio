@@ -86,7 +86,9 @@ export function MapView({ record, records, repos, choose, busy }) {
     {links.length > 8 && <SearchField value={filter} onValueChange={setFilter} aria-label="Filter dependencies" placeholder="Find a dependency" />}
     <div className="k-tree"><strong><Network size={16} />{pkg.name}</strong>
       {visible.map(({ name, repo }) => <div className="k-edge" key={name}>
-        {repo ? <Action icon={ArrowRight} disabled={busy} onClick={() => choose(repo.directory)}>{name} · {repo.name}</Action> : <span>{name}</span>}
+        {repo ? <Action icon={ArrowRight} disabled={busy} onClick={() => choose(repo.directory)}>
+          {name}{name.replace(/^@/, '') !== repo.name && ' · ' + repo.name}
+        </Action> : <span>{name}</span>}
       </div>)}
     </div>
     {!visible.length && <p>{links.length ? 'No dependencies match this filter.' : 'This manifest lists no runtime or peer dependencies.'}</p>}

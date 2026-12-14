@@ -71,7 +71,7 @@ export function AppearanceSettings({ api }) {
         </ToggleGroup>
       </div>
       <div className="appearance-section">
-        <div><h3 id="palette-heading">Color palette</h3><p>Choose the colors Dev Studio uses in either theme.</p></div>
+        <div><h3 id="palette-heading">Color palette</h3><p>Applies in both light and dark mode.</p></div>
         <ToggleGroup aria-labelledby="palette-heading" value={[settings.palette]}
           onValueChange={([value]) => void change('palette', value)} disabled={!ready || saving} className="palette-options">
           {palettes.map(({ id, name }) => <Toggle key={id} value={id} className="palette-option">

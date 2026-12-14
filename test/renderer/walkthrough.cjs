@@ -11,6 +11,9 @@ async function walk(browser, width, height, theme) {
   await page.addInitScript(fixture);
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.hostname === 'user-images.githubusercontent.com') {
+      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"/>' });
+    }
     if (url.origin !== 'https://studio.test') return route.abort();
     return route.fulfill({ path: path.join(__dirname, '../../apps/desktop', url.pathname) });
   });
@@ -48,7 +51,11 @@ async function walk(browser, width, height, theme) {
   assert.equal(await page.getByLabel('Find a GitHub repository').inputValue(), 'docs');
   await navigate('updates');
   await button('View project · studio/web').click();
-  assert.equal(await find('#search').inputValue(), '/Users/Alex/Work/studio/web');
+  assert.equal(await find('.project-focus small').innerText(), '/Users/Alex/Work/studio/web');
+  assert.equal(await find('#search').inputValue(), '');
+  await button('Show all projects').click();
+  assert.ok(await find('.project-focus').isHidden());
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'search');
 
   await navigate('tools');
   await button('Manage Git versions').waitFor();
@@ -61,17 +68,45 @@ async function walk(browser, width, height, theme) {
   await escape();
   await page.waitForFunction(() => document.activeElement?.ariaLabel === 'More actions for VS Code');
   await button('Manage VS Code versions').click();
-  await button('Show available versions').click();
+  const search = find('#version-search');
+  await page.getByRole('option', { name: /1.106.0/ }).waitFor();
+  assert.ok(await find('#version-confirm').isDisabled());
+  await search.fill('9.9.9');
+  await page.getByText('No versions match your search.').waitFor();
+  await search.fill('1.106');
+  await search.press('Enter');
+  assert.equal(await find('#version-confirm').innerText(), 'Upgrade');
+  assert.equal(await find('.version-target').innerText(), '1.106.0');
+  await search.fill('1.104');
+  assert.ok(await find('#version-confirm').isDisabled());
   await page.getByRole('option', { name: '1.104.3' }).click();
   assert.equal(await find('#version-confirm').innerText(), 'Downgrade');
-  await button('Close').click();
+  assert.ok(await find('#version-confirm').evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.x + 5, rect.y + 5));
+  }));
+  await escape();
+  await find('#version-dialog').waitFor({ state: 'hidden' });
 
   await navigate('node');
+  const major = find('[data-version=major-24] > .version-header button');
+  await major.click();
+  await page.getByText('Installed only', { exact: true }).click();
+  assert.ok(await button('Remove Node.js 24.11.0').isVisible());
+  await page.getByText('Installed only', { exact: true }).click();
+  assert.equal(await major.getAttribute('aria-expanded'), 'false');
+  await major.click();
   await button('Install Node.js 24.11.1').click();
   await button('Use Node.js 24.11.1 by default').click();
   await button('Remove Node.js 24.11.1').waitFor();
   assert.ok(await button('Remove Node.js 24.11.1').isDisabled());
   await navigate('shell');
+  const enlarge = button('Enlarge robbyrussell preview');
+  await enlarge.click();
+  await find('.theme-full').waitFor();
+  await escape();
+  await page.waitForFunction(() => document.activeElement?.ariaLabel === 'Enlarge robbyrussell preview');
+  assert.ok(await find('.save-bar').isHidden());
   await tab('File preview');
   await find('#shell-plugins').fill('git docker');
   await tab('Plugins');
@@ -90,6 +125,8 @@ async function walk(browser, width, height, theme) {
   await button('Restore configuration').click();
   await page.getByText(/Configuration restored/).waitFor();
 
+  assert.ok(await find('.shell-history-list textarea').isHidden());
+  assert.ok(await find('.save-bar').isHidden());
   await navigate('knowledge');
   await button('Scan project').click();
   await button('Analyze project…').click();
@@ -99,13 +136,34 @@ async function walk(browser, width, height, theme) {
   assert.ok(await button('Update preview').isDisabled());
   await button('Reset selection').click();
   await page.getByRole('button', { name: /Copy to chat/ }).click();
+  assert.ok(await button('Copy request').isDisabled());
+  assert.ok(await button('Save reply').isHidden());
+  await find('.k-approval [role=checkbox]').click();
+  await button('Copy request').click();
+  await page.waitForFunction(() => document.activeElement.id === 'k-reply');
   await find('#k-reply').fill('unfinished reply');
+  assert.ok(await button('Save reply').isEnabled());
   await escape();
   await button('Keep editing').click();
   assert.equal(await find('#k-reply').inputValue(), 'unfinished reply');
   await escape();
   await button('Discard reply').click();
   await find('#knowledge-review').waitFor({ state: 'hidden' });
+  await navigate('repositories');
+  await tab('GitHub');
+  await button('Clone github/docs').click();
+  await button('Clone project').click();
+  await button('Show all projects').waitFor();
+  assert.equal(await find('.project-row').count(), 1);
+  assert.equal(await find('.project-name strong').innerText(), 'docs');
+  assert.equal(await find('#search').inputValue(), '');
+  await button('Storage details').click();
+  assert.match(await find('.storage-totals > div').nth(1).innerText(), /0 projects/);
+  await button('All repositories, including those already cloned').click();
+  assert.match(await find('.storage-totals').last().innerText(), /4 KiB/);
+  await escape();
+  await button('Show all projects').click();
+  assert.equal(await find('.project-row').count(), 3);
   assert.deepEqual(errors, []);
   console.log('Passed all eight views at', width, height, theme);
   await page.close();

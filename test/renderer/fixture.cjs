@@ -26,6 +26,12 @@ module.exports = function studioFixture() {
     onChange: listener => { send = listener; },
     projectStorage: async () => ({ projects: [{ directory, bytes: 1048576 }], bytes: 1048576, unknown: 0 }),
     projectCatalog: async host => [{ name: host + '/docs', id: 'docs', remotes: [], bytes: 4096 }],
+    cloneRemote: async (host, id, destination) => {
+      const name = host + '/' + id;
+      const cloned = { ...repo, name, directory: destination + '/' + name, githubId: id, behind: 0 };
+      const sibling = { ...cloned, name: name + '-old', directory: cloned.directory + '-old', githubId: null };
+      return { ...snapshot, repos: [repo, cloned, sibling] };
+    },
     projectFolders: {
       setLocalRefreshMinutes: async minutes => { snapshot.localRefreshMinutes = minutes; send({ ...snapshot }); }
     },
@@ -49,7 +55,7 @@ module.exports = function studioFixture() {
       readSnapshot: async () => 'plugins=(git npm)', restore: async () => shell({ ...settings, plugins: 'git npm' })
     },
     knowledge: {
-      list: async () => ({}), cancel: async () => {},
+      list: async () => ({}), cancel: async () => {}, copy: async () => {},
       providers: async () => ({ claude: { available: false, label: 'Sign in required' }, codex: { available: true, label: 'Signed in' } }),
       execute: async action => {
         if (action === 'scan') return record;

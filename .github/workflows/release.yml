@@ -69,7 +69,7 @@ jobs:
       - name: Package with free ad hoc signing
         if: steps.release.outputs.published != 'true' && vars.DEV_STUDIO_DEVELOPER_ID != 'true'
         env:
-          DEV_STUDIO_RELEASE: '1'
+          DEV_STUDIO_RELEASE: ${{ vars.DEV_STUDIO_UPDATE_PUBLIC_KEY != '' && '1' || '0' }}
           DEV_STUDIO_UPDATE_PUBLIC_KEY: ${{ vars.DEV_STUDIO_UPDATE_PUBLIC_KEY }}
         run: node scripts/package-mac.mjs
 
@@ -89,6 +89,7 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
           DEVELOPER_ID: ${{ vars.DEV_STUDIO_DEVELOPER_ID }}
+          KEYED: ${{ vars.DEV_STUDIO_UPDATE_PUBLIC_KEY != '' }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           bundle="dist/Dev Studio-darwin-arm64/Dev Studio.app"
@@ -107,13 +108,34 @@ jobs:
           extracted="dist/release/expanded/Dev Studio.app"
           if [[ "$DEVELOPER_ID" == true ]]; then
             xcrun stapler validate "$extracted"
-          else
+          elif [[ "$KEYED" == true ]]; then
             test -x "$extracted/Contents/MacOS/Dev Studio Updater"
             codesign --verify --strict "$extracted/Contents/MacOS/Dev Studio Updater"
           fi
 
+      - name: Prepare manual downloads before the first keyed release
+        if: steps.release.outputs.published != 'true' && vars.DEV_STUDIO_UPDATE_PUBLIC_KEY == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          HAS_PRIVATE_KEY: ${{ secrets.DEV_STUDIO_UPDATE_PRIVATE_KEY != '' }}
+        run: |
+          if [[ "$HAS_PRIVATE_KEY" == true ]]; then
+            echo "::error::Set DEV_STUDIO_UPDATE_PUBLIC_KEY before publishing."
+            exit 1
+          fi
+          # Never publish an unkeyed build over an existing signed feed.
+          gh release download --pattern release.json --output - |
+            jq -e '(.version | type == "string") and (.downloadUrl | type == "string") and (has("signature") | not)' >/dev/null
+          cd dist/release
+          shasum -a 256 Dev-Studio-arm64.zip > Dev-Studio-arm64.zip.sha256
+          jq -n --arg version "$VERSION" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/Dev-Studio-arm64.zip" \
+            --arg sha256 "$(cut -d ' ' -f 1 Dev-Studio-arm64.zip.sha256)" \
+            '{version: $version, downloadUrl: $url, sha256: $sha256}' > release.json
+
       - name: Sign version, download URL and ZIP checksum with Ed25519
-        if: steps.release.outputs.published != 'true'
+        if: steps.release.outputs.published != 'true' && vars.DEV_STUDIO_UPDATE_PUBLIC_KEY != ''
         env:
           VERSION: ${{ steps.release.outputs.version }}
           DEV_STUDIO_UPDATE_PRIVATE_KEY: ${{ secrets.DEV_STUDIO_UPDATE_PRIVATE_KEY }}

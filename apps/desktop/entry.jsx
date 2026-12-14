@@ -53,7 +53,7 @@ function App({ api }) {
     <Sidebar page={page} navigate={navigate} updates={updates} />
     <main>
       <section id="repositories" className="pane" aria-labelledby="repo-title" hidden={page !== 'repositories'}>
-        <ProjectsScreen api={api} onSnapshot={setSnapshot} filter={filter} openFolders={() => navigate('settings')} />
+        <ProjectsScreen active={page === 'repositories'} api={api} onSnapshot={setSnapshot} filter={filter} openFolders={() => navigate('settings')} />
       </section>
       <section id="knowledge" className="pane" aria-labelledby="knowledge-title" hidden={page !== 'knowledge'}>
         <KnowledgeScreen api={api.knowledge} repos={snapshot?.repos ?? []} active={page === 'knowledge'} openProjects={() => navigate('repositories')} />

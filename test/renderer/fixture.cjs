@@ -21,11 +21,31 @@ module.exports = function studioFixture() {
     snapshots: [{ id: '1', date: '2026-01-02T00:00:00Z' }] });
   const record = { hash, packages: [], questions: [], commits: [], ledger: [], types: [], total: 2, eligible: 2,
     next: { mode: 'baseline', pending: 0 } };
+  window.catalogRequests = [];
+  let failedPage = false;
   window.studio = {
     scan: async () => snapshot,
     onChange: listener => { send = listener; },
     projectStorage: async () => ({ projects: [{ directory, bytes: 1048576 }], bytes: 1048576, unknown: 0 }),
-    projectCatalog: async host => [{ name: host + '/docs', id: 'docs', remotes: [], bytes: 4096 }],
+    projectCatalog: async (host, { query, action }) => {
+      window.catalogRequests.push({ host, query, action });
+      const project = name => ({ name: host + '/' + name, id: name, remotes: [], bytes: host === 'github' ? 4096 : null });
+      const result = { projects: [project('docs')], generation: 1, fetchedAt: Date.now(), hasMore: host === 'gitlab' };
+      if (query === 'later') return action === 'more'
+        ? { ...result, projects: [project('later')], hasMore: false }
+        : { ...result, projects: [], hasMore: true };
+      if (query === 'slow') await new Promise(resolve => { window.finishSlowSearch = resolve; });
+      if (query) return { ...result, projects: [project(query === 'manual' ? 'guide' : query)], hasMore: false };
+      if (action === 'more') {
+        if (!failedPage) {
+          failedPage = true;
+          return { ...result, error: 'Page unavailable' };
+        }
+        return { ...result, projects: [...result.projects, project('other')], hasMore: false };
+      }
+      return result;
+    },
+    gitlabSize: async (id, query) => { window.sizeLookup = { id, query }; return 2048; },
     cloneRemote: async (host, id, destination) => {
       const name = host + '/' + id;
       const cloned = { ...repo, name, directory: destination + '/' + name, githubId: id, behind: 0 };
@@ -33,6 +53,8 @@ module.exports = function studioFixture() {
       return { ...snapshot, repos: [repo, cloned, sibling] };
     },
     projectFolders: {
+      setGitHubOrganizations: async names => { snapshot.githubOrganizations = names.map(name => name.toLowerCase()); send({ ...snapshot }); },
+      setGitLabGroups: async paths => { snapshot.gitlabGroups = paths; send({ ...snapshot }); },
       setLocalRefreshMinutes: async minutes => { snapshot.localRefreshMinutes = minutes; send({ ...snapshot }); }
     },
     appearance: { read: async () => appearance, write: async next => ({ ...Object.assign(appearance, next) }) },

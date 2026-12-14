@@ -2,10 +2,11 @@ const { app, clipboard, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const git = require('../../packages/macos/git.cjs');
-const { listGitLabProjects } = require('../../packages/macos/gitlab-projects.cjs');
-const { listGitHubProjects } = require('../../packages/macos/github-projects.cjs');
+const { connectGitLab } = require('../../packages/macos/gitlab-projects.cjs');
+const { connectGitHub } = require('../../packages/macos/github-projects.cjs');
 const { measureStorage } = require('../../packages/macos/project-storage.cjs');
 const { inventory } = require('../../packages/macos/tools.cjs');
+const { createCatalog } = require('./projects/catalog.cjs');
 const { loadProjectFolders } = require('./projects/folders.cjs');
 const { loadAppearance } = require('./appearance/store.cjs');
 
@@ -44,8 +45,8 @@ const lastCheck = new Map();
 const checkErrors = new Set();
 const notified = new Map();
 const catalogs = new Map([
-  ['github', { load: listGitHubProjects, label: 'GitHub', helper: 'gh' }],
-  ['gitlab', { load: listGitLabProjects, label: 'GitLab', helper: 'glab' }]
+  ['github', { ...createCatalog(connectGitHub), label: 'GitHub', helper: 'gh' }],
+  ['gitlab', { ...createCatalog(connectGitLab), label: 'GitLab', helper: 'glab' }]
 ]);
 let storageRequest;
 
@@ -176,15 +177,37 @@ function createWindow() {
   void window.loadFile(path.join(__dirname, 'index.html'));
 }
 
-ipcMain.handle('repositories:catalog', (_event, provider) => {
+function catalogGroups(provider) {
+  const settings = projectFolders.read();
+  return provider === 'gitlab' ? settings.gitlabGroups : settings.githubOrganizations;
+}
+
+ipcMain.handle('repositories:catalog', (_event, provider, options) => {
   const catalog = catalogs.get(provider);
   if (!catalog) throw new Error('Choose a Git provider.');
-  catalog.pending ??= catalog.load().then(projects => {
-    catalog.projects = projects;
-    return projects.map(({ id, name, bytes, remotes }) => ({ id, name, bytes, remotes }));
-  }).finally(() => { catalog.pending = undefined; });
-  return catalog.pending;
+  return catalog.load(options, catalogGroups(provider));
 });
+ipcMain.handle('repositories:gitlabSize', async (_event, id, query) => {
+  try {
+    const found = await catalogs.get('gitlab').lookup(id, catalogGroups('gitlab'), query);
+    return found ? await found.source.size(found.project) : null;
+  } catch {
+    // Statistics may be unavailable even when the project can be cloned.
+    return null;
+  }
+});
+function saveCatalogFilter(provider, save) {
+  return serialize(async () => {
+    await save();
+    catalogs.get(provider).clear();
+    publish();
+  });
+}
+
+ipcMain.handle('repositories:setGitHubOrganizations', (_event, organizations) =>
+  saveCatalogFilter('github', () => projectFolders.setGitHubOrganizations(organizations)));
+ipcMain.handle('repositories:setGitLabGroups', (_event, groups) =>
+  saveCatalogFilter('gitlab', () => projectFolders.setGitLabGroups(groups)));
 ipcMain.handle('repositories:storage', () => {
   const { defaultFolder } = projectFolders.read();
   const directories = scan.repos.map(repo => repo.directory);
@@ -244,10 +267,10 @@ async function cloneProject(input, folder, options) {
   return refresh();
 }
 ipcMain.handle('repositories:clone', (_event, input, folder) => serialize(() => cloneProject(input, folder)));
-ipcMain.handle('repositories:cloneRemote', (_event, provider, id, folder) => serialize(() => {
+ipcMain.handle('repositories:cloneRemote', (_event, provider, id, folder, query) => serialize(async () => {
   const catalog = catalogs.get(provider);
   if (!catalog) throw new Error('Choose a Git provider.');
-  const project = catalog.projects?.find(project => project.id === id);
+  const { project } = await catalog.lookup(id, catalogGroups(provider), query) ?? {};
   if (!project) throw new Error('Refresh your ' + catalog.label + ' repositories and choose a project.');
   if (scan.repos.some(repo => provider === 'github' ? repo.githubId === id : project.remotes.includes(repo.remoteKey))) {
     throw new Error('This project already has a local checkout.');

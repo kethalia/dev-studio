@@ -182,3 +182,5 @@
   .project-size { display: none; }
   .project-row { gap: 6px; padding-inline: 10px; }
 }
+.project-refresh-settings.catalog-filter .controls input { width: 100%; flex: 1 1 15rem; min-width: 0; }
+.catalog-status { color: var(--muted); font-size: 13px; margin: 0 0 10px; }

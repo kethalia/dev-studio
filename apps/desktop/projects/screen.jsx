@@ -9,6 +9,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Select } from '@base-ui/react/select';
 import { ArrowDownToLine, Bell, BellRing, Check, ChevronDown, CircleCheck, CloudOff, GitBranch,
   Link2, PencilLine, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useCatalog } from './use-catalog.jsx';
 import { formatSize, RemoteProjects, StorageSummary } from './storage.jsx';
 import { cleanError, Confirm, DialogFrame, Disclosure, Header, Action, IconButton, SearchField, TickBox } from '../ui.jsx';
 
@@ -51,7 +52,7 @@ function guidance(repo) {
   return ready(repo) ? 'Downloading changes updates files in this folder only.' : 'No incoming changes at the last known revision.';
 }
 
-function AddProject({ busy, clone, folders, defaultFolder, requested }) {
+function AddProject({ gitlabSize, busy, clone, folders, defaultFolder, requested }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [folder, setFolder] = useState(null);
@@ -72,6 +73,15 @@ function AddProject({ busy, clone, folders, defaultFolder, requested }) {
     setMessage('');
     setOpen(true);
   }, [requested]);
+
+  useEffect(() => {
+    if (!open || online?.provider !== 'gitlab' || online.bytes != null || !gitlabSize) return;
+    let active = true;
+    gitlabSize(online.id, online.query).then(bytes => {
+      if (active && bytes != null) setOnline({ ...online, bytes });
+    }).catch(() => {}); // A size estimate is optional.
+    return () => { active = false; };
+  }, [open, online, gitlabSize]);
 
   function changeOpen(next, details) {
     if (busy) {
@@ -185,7 +195,7 @@ function ProjectRow({ repo, size, selected, selecting, busy, onSelect, onWatch, 
   </Collapsible.Root>;
 }
 
-export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = null }) {
+export function ProjectsScreen({ api, active = true, onSnapshot, filter, openFolders, sample = null }) {
   const [snapshot, setSnapshot] = useState(sample);
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState(null);
@@ -197,8 +207,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const [sizeLoading, setSizeLoading] = useState(false);
   const [sizeError, setSizeError] = useState('');
   const [sizeRevision, setSizeRevision] = useState(0);
-  const [remoteState, setRemoteState] = useState({});
-  const remotePending = useRef(new Set());
+  const github = useCatalog(api, 'github', active && !sample && tab === 'github',
+    remoteQueries.github?.trim() ?? '', snapshot?.githubOrganizations);
+  const gitlab = useCatalog(api, 'gitlab', active && !sample && tab === 'gitlab',
+    remoteQueries.gitlab?.trim() ?? '', snapshot?.gitlabGroups);
+  const remoteState = { github, gitlab };
   const [selecting, setSelecting] = useState(false);
   const [report, setReport] = useState([]);
   const [selected, setSelected] = useState(new Set());
@@ -212,10 +225,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
   const storage = storageResult?.key === storageKey ? storageResult.value : null;
   const bytesByDirectory = new Map(storage?.projects.map(project => [project.directory, project.bytes]));
   const catalogs = providers.map(provider => ({ ...provider, ...remoteState[provider.id] }));
+  const storageCatalogs = providers.map(provider => ({ ...provider, ...remoteState[provider.id].base }));
   const localRemotes = new Set(repos.map(repo => repo.remoteKey).filter(Boolean));
   const cloned = {
     github: new Set(repos.map(repo => repo.githubId).filter(Boolean)),
-    gitlab: new Set((remoteState.gitlab?.projects ?? []).filter(project =>
+    gitlab: new Set([...(gitlab.projects ?? []), ...(gitlab.base?.projects ?? [])].filter(project =>
       project.remotes.some(remote => localRemotes.has(remote))).map(project => project.id))
   };
   const searchText = query.trim().toLowerCase();
@@ -266,27 +280,6 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
     });
     return () => { active = false; };
   }, [api, storageKey, sizeRevision]);
-
-  async function loadCatalog(id) {
-    if (remotePending.current.has(id) || !api.projectCatalog) return;
-    remotePending.current.add(id);
-    const update = patch => setRemoteState(previous => ({
-      ...previous, [id]: { ...previous[id], ...patch }
-    }));
-    update({ loading: true, error: '' });
-    try {
-      update({ projects: await api.projectCatalog(id) });
-    } catch (error) {
-      update({ error: cleanError(error) });
-    } finally {
-      remotePending.current.delete(id);
-      update({ loading: false });
-    }
-  }
-
-  useEffect(() => {
-    if (!sample) for (const { id } of providers) void loadCatalog(id);
-  }, [api, sample]);
 
   useEffect(() => {
     if (!filter) return;
@@ -376,11 +369,11 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
             {scope === 'shown' ? 'Check online' : 'Check ' + scope + ' online'} ({targets.length})
           </Button>
         </>}
-        {catalog && <Action icon={RefreshCw} disabled={catalog.loading} onClick={() => void loadCatalog(tab)}>Refresh {catalog.label}</Action>}
+        {catalog && <Action icon={RefreshCw} disabled={catalog.loading} onClick={() => void catalog.load('refresh')}>Refresh {catalog.label}</Action>}
         {snapshot && !folders.length && (catalog || repos.length > 0) && <Button className="primary" onClick={openFolders}>Set up folders…</Button>}
-        <AddProject busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
+        <AddProject gitlabSize={api.gitlabSize} busy={busy} folders={folders} defaultFolder={snapshot?.defaultFolder} requested={requested}
           clone={(url, folder, online, path) => run(async () => {
-            const next = online ? await api.cloneRemote(online.provider, online.id, folder) : await api.clone(url, folder);
+            const next = online ? await api.cloneRemote(online.provider, online.id, folder, online.query) : await api.clone(url, folder);
             accept(next);
             stopSelecting();
             setTab('local');
@@ -396,8 +389,8 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
       <div className="project-toolbar">
         <Tabs.List className="section-tabs" aria-label="Project location">
           <Tabs.Tab value="local">On this Mac {snapshot && <small>{repos.length}</small>}</Tabs.Tab>
-          {catalogs.map(({ id, label, projects }) => <Tabs.Tab key={id} value={id}>{label}
-            {projects && <small>{projects.filter(project => !cloned[id].has(project.id)).length}</small>}
+          {catalogs.map(({ id, label, projects, hasMore }) => <Tabs.Tab key={id} value={id}>{label}
+            {projects && <small>{projects.filter(project => !cloned[id].has(project.id)).length}{hasMore ? '+' : ''}</small>}
           </Tabs.Tab>)}
           <Tabs.Indicator className="tab-line" />
         </Tabs.List>
@@ -467,13 +460,14 @@ export function ProjectsScreen({ api, onSnapshot, filter, openFolders, sample = 
               <ul>{snapshot.failures.map(location => <li key={location}>{location}</li>)}</ul>
             </Disclosure>}
           </Tabs.Panel>
-          {catalogs.map(({ id, label, projects, loading, error }) => <Tabs.Panel key={id} value={id} keepMounted>
-            <RemoteProjects label={label} projects={projects} loading={loading} error={error} cloned={cloned[id]}
+          {catalogs.map(({ id, label, projects, loading, error, load, retry, hasMore, fetchedAt }) => <Tabs.Panel key={id} value={id}>
+            <RemoteProjects key={remoteQueries[id] ?? ''} hasMore={hasMore} fetchedAt={fetchedAt} onMore={() => void load('more')}
+              onRetry={() => void load(retry)} label={label} projects={projects} loading={loading} error={error} cloned={cloned[id]}
               hasFolder={folders.length > 0} busy={busy} query={remoteQueries[id] ?? ''}
-              requestClone={project => setRequested({ project: { ...project, provider: id, label } })} />
+              requestClone={project => setRequested({ project: { ...project, provider: id, label, query: remoteQueries[id]?.trim() ?? '' } })} />
           </Tabs.Panel>)}
         </div>
-        <StorageSummary scanFailed={!snapshot && !busy} storage={storage} localCount={snapshot ? repos.length : null} catalogs={catalogs}
+        <StorageSummary scanFailed={!snapshot && !busy} storage={storage} localCount={snapshot ? repos.length : null} catalogs={storageCatalogs}
           cloned={cloned} loading={sizeLoading} storageError={sizeError}
           localIncomplete={Boolean(snapshot?.failures?.length)} folder={snapshot?.defaultFolder}
           refresh={() => setSizeRevision(previous => previous + 1)} />

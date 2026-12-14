@@ -8,7 +8,7 @@
 
 ## Next — Knowledge, after the usability review
 
-- **Pilot feedback and Phase 2 integration.** Revisit the separate SQLite, versioned analysis skills and commit ledger branch. Check migration with real pilot libraries, responsiveness on large histories and the usefulness of architecture, data flow and engineering health reports. Preserve the original records and separate scanned and documented revisions.
+- **Phase 2 pilot validation.** Test the [SQLite migration](README.md#storage-and-pilot-migration) on approved copies of real libraries. Compare the original JSON checksums, scanned and documented revisions, saved questions and per-commit impacts after a restart. Check long histories on a managed Mac. Have pilot engineers verify citations and judge the usefulness of the versioned architecture, data flow and engineering health reports.
 - **Cross-repository dependencies.** Connect package, service and API consumers to their providers. Show evidence, pinned revisions and uncertainty on every link. Support a searchable table and a graph with upstream and downstream impact.
 - **Architecture diagrams.** Start with module boundaries, request sequences and data schemas. Link nodes to cited source and provide a keyboard-accessible text view. Consider a 3D view only if it makes an actual navigation task easier.
 - **Historical analysis automation.** Plan a resumable chronological queue with explicit scope, estimated cost, pause, cancellation and retry. Record documentation impact or no change per revision. Handle merges and rewrites without silently advancing the guide. Keep organization approval and source preview in control of the user.

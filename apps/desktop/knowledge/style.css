@@ -8,6 +8,7 @@
 .k-list button { width: 100%; justify-content: start; align-items: start; min-height: 56px; padding: 9px 10px; white-space: normal; text-align: left; box-shadow: none; background: none; border: 0; gap: 9px; }
 .k-list svg { margin-top: 2px; color: var(--muted); }
 .k-list span { min-width: 0; }
+.k-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .k-list small { display: block; font-size: 11.5px; font-weight: 400; margin-top: 3px; }
 .k-list button[aria-current], .k-tools button[aria-pressed=true], .k-clients button[aria-pressed=true] { color: var(--accent-text); background: var(--selected); }
 .k-list button[aria-current] svg { color: inherit; }
@@ -15,7 +16,8 @@
 .k-page { min-width: 0; }
 .k-commit > div { min-width: 0; }
 .k-meta { flex-wrap: wrap; }
-.k-page .k-bottom .destructive-icon { color: var(--danger); }
+.k-page .k-bottom button { color: var(--muted); }
+.k-page .k-bottom button:hover { color: var(--danger); }
 .k-tree strong, .k-edge > * { max-width: 100%; }
 .k-page textarea { min-height: 106px; font: inherit; }
 .k-progress { overflow-wrap: anywhere; }
@@ -24,6 +26,7 @@
 .k-source { tab-size: 2; }
 .k-progress button { flex: none; }
 .k-start { text-align: center; }
+.k-start-actions { justify-content: center; }
 .k-top, .k-bottom, .k-progress { flex-wrap: wrap; }
 .k-top { margin-bottom: 10px; }
 .k-top>div { min-width: 0; flex: 1 1 155px; }
@@ -50,6 +53,9 @@
 .k-warning, .k-query, .k-progress { background: var(--section); color: var(--ink); padding: 10px 12px; margin-block: 10px; border-radius: 8px; }
 .k-error, #knowledge-review p.k-error { color: var(--danger); }
 .k-tools, .k-report .search-control, .k-map .search-control { margin: 14px 0; }
+.k-report-action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 20px 10px; }
+.k-report-action > div { flex: 1 1 26ch; }
+.k-report-action ~ .k-report { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 15px; }
 .k-report .k-intro { margin: 12px 0 6px; font: 500 19px/1.45 Georgia, serif; color: var(--ink); }
 .k-report article, .k-answer { padding-top: 19px; margin-top: 19px; border-top: 1px solid var(--line); }
 .k-report h3 { margin: 5px 0; font-size: 16px; }
@@ -84,7 +90,7 @@
 #knowledge-review { padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
 #knowledge-review > p { max-height: 10vh; overflow: auto; }
 #knowledge-review > :not(.k-review-body) { flex-shrink: 0; }
-.k-review-body { min-height: 0; overflow-y: auto; margin: 0 -24px; padding: 4px 24px 12px; scroll-padding-block: 10px; }
+.k-review-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -24px; padding: 4px 24px 12px; scroll-padding-block: 10px; }
 #knowledge-review textarea { margin: 0; min-height: 96px; }
 #knowledge-review .advanced { margin-top: 10px; }
 #knowledge-review .k-samples label { cursor: pointer; border-radius: 5px; }

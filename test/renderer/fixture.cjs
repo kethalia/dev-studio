@@ -79,9 +79,10 @@ module.exports = function studioFixture() {
     knowledge: {
       list: async () => ({}), cancel: async () => {}, copy: async () => {},
       providers: async () => ({ claude: { available: false, label: 'Sign in required' }, codex: { available: true, label: 'Signed in' } }),
-      execute: async action => {
+      execute: async (action, directory, options) => {
         if (action === 'scan') return record;
         if (action === 'prepare') return { id: 'preview', prompt: 'Example request', hash, mode: 'baseline',
+          skill: options.skill ?? 'guide', version: 1,
           choices: ['main.ts', 'index.ts'], selected: ['main.ts'] };
         throw Error('Unexpected Knowledge action');
       }

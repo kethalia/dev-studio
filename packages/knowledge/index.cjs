@@ -1,3 +1,4 @@
+const { skills } = require('./skills.cjs');
 const { git } = require('../macos/git.cjs');
 const path = require('node:path').posix;
 
@@ -116,10 +117,10 @@ async function indexProject(repo, previous) {
     next: { mode: next.mode, pending: next.commits.length + next.remaining } };
 }
 
-async function evidence(repo, record, question, selected) {
+async function evidence(repo, record, skill, selected) {
   const directory = repo.directory;
   const previous = record.report;
-  const next = await plan(directory, question ? null : previous?.hash, record.hash);
+  const next = await plan(directory, skill === 'guide' ? previous?.hash : null, record.hash);
   const { files } = await inventory(directory, next.target);
   const changed = new Set();
   const eligible = new Set(files.map(file => file.name));
@@ -139,6 +140,12 @@ async function evidence(repo, record, question, selected) {
     }
   }
   const ranked = prioritize(files, changed);
+  const preferred = skills[skill].files;
+  if (preferred) {
+    // Reserve room for entry points and manifests alongside specialized samples.
+    const top = new Set(ranked.filter(file => preferred.test(file.name)).slice(0, 8));
+    ranked.sort((a, b) => Number(top.has(b)) - Number(top.has(a)));
+  }
   const chosen = selected ? selected.map(name => ranked.find(f => f.name === name)) : ranked.slice(0, 14);
   if (chosen.some(f => !f)) throw new Error('The selected files changed. Prepare a new request.');
   const sources = [];
@@ -152,7 +159,7 @@ async function evidence(repo, record, question, selected) {
     budget -= text.length;
   }
   if (!sources.length) throw new Error('No supported source files were found in this commit. Select a different project or file.');
-  return { next, sources, choices: ranked.map(f => f.name),
+  return { next, skill, sources, choices: ranked.map(f => f.name),
     previous: next.mode === 'changes' ? previous : null };
 }
 

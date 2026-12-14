@@ -50,13 +50,15 @@ function App({ api }) {
   }
 
   return <>
+    <a className="skip-content" href="#workspace">Skip to content</a>
     <Sidebar page={page} navigate={navigate} updates={updates} />
-    <main>
+    <main id="workspace" tabIndex={-1}>
       <section id="repositories" className="pane" aria-labelledby="repo-title" hidden={page !== 'repositories'}>
         <ProjectsScreen active={page === 'repositories'} api={api} onSnapshot={setSnapshot} filter={filter} openFolders={() => navigate('settings')} />
       </section>
       <section id="knowledge" className="pane" aria-labelledby="knowledge-title" hidden={page !== 'knowledge'}>
-        <KnowledgeScreen api={api.knowledge} repos={snapshot?.repos ?? []} active={page === 'knowledge'} openProjects={() => navigate('repositories')} />
+        <KnowledgeScreen api={api.knowledge} repos={snapshot?.repos ?? []} active={page === 'knowledge'}
+          openProjects={() => navigate('repositories')} openFolders={() => navigate('settings')} />
       </section>
       <SoftwareScreens api={api} shellDirty={shellDirty} page={page} projects={snapshot?.repos ?? []} projectsReady={Boolean(snapshot)}
         openProject={directory => { navigate('repositories'); setFilter({ directory }); }} setUpdateCount={setUpdates} />

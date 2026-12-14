@@ -10,6 +10,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 #desktop-root { display: contents; }
+.skip-content { position: fixed; top: 8px; left: 8px; z-index: 10; padding: 8px 12px; background: var(--action); color: var(--on-action); border-radius: 8px; }
+.skip-content:not(:focus) { clip-path: inset(50%); }
 body { margin: 0; display: grid; grid-template-columns: 86px minmax(0, 1fr); min-height: 100vh; }
 main { width: 100%; max-width: 1330px; margin: 0 auto; padding: 0 clamp(22px, 3.6vw, 52px) 25px; min-width: 0; }
 svg { flex: none; }
@@ -160,6 +162,7 @@ nav b { position: absolute; top: 1px; right: 2px; box-shadow: 0 0 0 2px var(--ra
 .tab-line { pointer-events: none; position: absolute; bottom: -1px; height: 2px; background: var(--action); left: var(--active-tab-left); width: var(--active-tab-width); transition: left var(--move) var(--ease), width var(--move) var(--ease); }
 .project-dialog-backdrop { position: fixed; inset: 0; z-index: 20; background: var(--dialog-overlay); backdrop-filter: blur(3px); transition: opacity var(--move); }
 .project-dialog {
+  overscroll-behavior: contain;
   position: fixed;
   top: 0;
   left: 50%;

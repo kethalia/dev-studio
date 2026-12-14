@@ -6,7 +6,7 @@ See the [roadmap](ROADMAP.md) for quality checks and planned Knowledge work.
 
 ## Run locally
 
-Install Node.js and Git, then run `npm ci` and `npm start` from the workspace root. Run `npm test` to exercise Git workflows against disposable repositories and check shell edits, nvm arguments, and release feeds. The shell tests require zsh.
+Install Node.js 24 and Git, then run `npm ci` and `npm start` from the workspace root. Run `npm test` to exercise Git workflows against disposable repositories and check Knowledge migrations, shell edits, nvm arguments and release feeds. The shell tests require zsh.
 
 Run `npm run test:ui` with Google Chrome installed, or set `CHROMIUM_PATH` to a Chromium executable. Playwright exercises the built renderer with synthetic local data at standard and narrow window sizes. It blocks external requests and substitutes the desktop API, so these checks cannot change your software, repositories or shell settings.
 
@@ -53,13 +53,14 @@ Terminal setup uses the bundled theme and plugin catalog from the [official Oh M
 
 ## Knowledge
 
-**Knowledge** reads repositories on this Mac. Add a project folder in Settings or clone an approved GitHub or GitLab repository under Projects. Choose **Scan project** or **Scan all locally**. These actions read the current local branch from Git without sending source to an AI provider. Pull upstream changes in Projects if needed. Local status checks flag changed checkouts. New scans and analysis are user initiated.
+**Knowledge** reads repositories on this Mac. Add a project folder in Settings or clone an approved GitHub or GitLab repository under Projects. Choose **Scan project** or **Scan all locally**. When you filter the library, **Scan matches** scans only the listed projects. These actions read the current local branch from Git without sending source to an AI provider. Pull upstream changes in Projects if needed. Local status checks flag changed checkouts. New scans and analysis are user initiated.
 
-Choose **Analyze project** to preview a request. The app samples committed files only. It excludes symlinks, hidden paths, known generated paths, unsupported file types and files larger than 200,000 bytes. It masks common secret patterns. This cannot identify all confidential data. Use **Choose source files**, then **Update preview** and **Read the full request** before sharing. Only select a client and project authorized by your organization.
+Choose **Create guide** to preview a request. The app samples committed files only. It excludes symlinks, hidden paths, known generated paths, unsupported file types and files larger than 200,000 bytes. It masks common secret patterns. This cannot identify all confidential data. Use **Choose source files**, then **Update preview** and **Read the full request** before sharing. Only select a client and project authorized by your organization.
 
 - **Claude Code** and **Codex** use the signed-in command-line clients found on the Mac. The app checks CLI status and does not ask for an API key. Check that the CLI’s active account, workspace and billing are appropriate. Desktop and CLI sessions can differ. The app cannot guarantee an organization for you.
 - **Copy to chat** works without either CLI. Copy the reviewed request to an approved work chat. Paste the complete JSON reply into Dev Studio and choose **Save reply**. Company clipboard and chat policies apply. Clear the clipboard afterward if needed.
 - **Ask** prepares a question about the current revision. Choose relevant samples. A saved answer never advances the guide checkpoint. The latest 20 answers are kept for each project branch.
+- **Reports** offers **Architecture**, **Data flow** and **Engineering health**. Select a type and choose **Create report** to review its source samples. Each type saves its latest report separately. Refreshing a report uses the scanned revision and leaves the guide checkpoint unchanged. The preview and saved result show the analysis type and version.
 - **Packages** shows direct runtime and peer dependencies from up to 30 JavaScript package manifests and links matching package names to scanned projects. Name matches do not establish the version actually deployed.
 - **History** shows first-parent commits and saved analyses. A first guide covers the current revision. After a new scan, **Review changes** covers up to 12 subsequent commits in order. A merge represents the delta against its first parent. Repeat reviews to catch up. A rewritten or unavailable baseline triggers a fresh guide. There is no automatic AI backfill of earlier history.
 
@@ -69,11 +70,19 @@ The first sample uses up to 14 files. Manual selection supports up to 24 with a 
 
 CLI runs receive the preview on standard input in a temporary working directory. Claude Code runs in print mode with built-in tools disabled, strict MCP configuration and no session persistence. Codex uses ephemeral, read-only execution with shell, unified execution, Apps and web search disabled. Client configuration and company policies still apply. Dev Studio never requires an organization API token of its own. Provider processing, client logging, external integrations, usage charges and retention follow your workspace settings. Stopping a request cannot recall information already submitted.
 
-Scan metadata, generated answers and the analysis log are stored locally under the app’s user data directory in `knowledge` as private JSON files keyed by checkout path, branch and remote. Keep this data on an approved device. **Clear project data** removes the current branch’s local record. Previously removed projects or other branches retain their separate records. The project checkout and provider-side history are unaffected.
+### Storage and pilot migration
+
+Dev Studio stores Knowledge in `knowledge/library.sqlite` under the app’s user data directory. It identifies each project by checkout path, branch and remote. The database holds private project information. Keep it on an approved device.
+
+The first time Knowledge reads a matching pilot JSON file, it imports that project in a transaction. The original file stays unchanged. If import fails, check the file and its permissions, then choose **Retry scan**. Other projects remain available. Once imported, new work goes only to SQLite. Opening an older app version shows the original pilot data and cannot recover work saved only in SQLite.
+
+**History** shows 40 commits or analyses at a time. Choose **Earlier commits** or **Earlier analyses** to load more. The analysis log retains the report type, version, revision and summary. Each reviewed commit keeps its documentation impact. **Ask** has its own history.
+
+**Clear saved knowledge** removes the current branch’s SQLite record, reports, questions and analysis history. Dev Studio remembers the cleared project so it will not import the pilot file again. The original JSON still contains private data. Other branches, the project checkout and provider-side history stay unchanged.
 
 ## In-app updates
 
-Releases through v0.8.10 have no pinned update key. Until the key pair is configured, the workflow continues to publish manual downloads with a SHA-256 checksum. It stops if only one key is configured or the previous feed was signed and the key is missing. Install the first keyed release through an approved channel to enable in-app installation of subsequent signed updates.
+Releases through v0.8.11 have no pinned update key. Until the key pair is configured, the workflow continues to publish manual downloads with a SHA-256 checksum. It stops if only one key is configured or the previous feed was signed and the key is missing. Install the first keyed release through an approved channel to enable in-app installation of subsequent signed updates.
 
 Dev Studio can publish updates without an Apple Developer membership. The free build uses local ad hoc Mac code signing and a separate Ed25519 signature from the Dev Studio publisher. Apple does not notarize this build. Gatekeeper or company policy can still prevent installation or launch.
 

@@ -72,11 +72,14 @@ function VersionStatus({ item }) {
 
 function Inventory({ apps, items, loading, busy, message, dismiss, check, manage, update, remove }) {
   const count = items?.filter(item => item.updateState === 'available').length;
+  const pending = items?.filter(item => item.installed && (!item.updateState || item.updateState === 'unchecked')).length;
+  const failed = items?.some(item => item.updateState === 'unknown' || item.installed === null);
   const heading = apps ? 'apps-title' : 'tool-title';
   return <section id={apps ? 'apps' : 'tools'} className="pane" aria-labelledby={heading} hidden={items === null}>
     <Header id={heading} title={apps ? 'Apps' : 'Tools'} description={items?.length ?
-      [items.filter(item => item.installed).length + ' installed', count + (count === 1 ? ' update available' : ' updates available'),
-        items.some(item => item.updateState === 'unknown' || item.installed === null) && 'Some checks failed'].filter(Boolean).join(' · ') : undefined}>
+      [items.filter(item => item.installed).length + ' installed',
+        (count || (!pending && !failed)) && count + (count === 1 ? ' update available' : ' updates available'),
+        pending && pending + ' not checked', failed && 'Some checks failed'].filter(Boolean).join(' · ') : undefined}>
       <Button id={apps ? 'app-detect' : 'detect'} disabled={busy} onClick={check}><RefreshCw size={15} />Check for updates</Button>
     </Header>
     <Feedback id={apps ? 'app-message' : 'tool-message'} {...message} dismiss={dismiss} />

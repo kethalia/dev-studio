@@ -10,7 +10,11 @@ const { plan } = require('../packages/knowledge/index.cjs');
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'knowledge test '));
-  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const clients = [];
+  t.after(async () => {
+    await Promise.all(clients.map(client => client.close()));
+    await fs.rm(root, { force: true, recursive: true });
+  });
   const directory = path.join(root, 'work repo');
   await fs.mkdir(directory);
   const git = async (...args) => (await exec('git', args, { cwd: directory })).stdout.trim();
@@ -30,7 +34,11 @@ async function fixture(t) {
   await fs.symlink('.env', path.join(directory, 'linked.ts'));
   const hash = await commit('First commit');
   const repo = { branch: 'main', directory };
-  const make = run => library(path.join(root, 'knowledge'), () => [repo], run);
+  const make = run => {
+    const client = library(path.join(root, 'knowledge'), () => [repo], run);
+    clients.push(client);
+    return client;
+  };
   const client = make();
   const action = (name, options) => client.execute(name, directory, options);
   return { root, git, repo, commit, write, hash, action, client, make };
@@ -226,4 +234,140 @@ test('change previews exclude oversized and symlink contents even when the final
   assert.match(commits[0].patch, /publicChange/);
   assert.match(packet.prompt, /ordinary/);
   assert.match(packet.prompt, /small/);
+});
+
+async function pilotFile(root, repo, record) {
+  const { createHash } = require('node:crypto');
+  const id = createHash('sha256').update(JSON.stringify([repo.directory, repo.branch, repo.remoteKey])).digest('hex');
+  const folder = path.join(root, 'knowledge');
+  await fs.mkdir(folder, { recursive: true });
+  const file = path.join(folder, id + '.json');
+  await fs.writeFile(file, JSON.stringify(record), { mode: 0o600 });
+  return file;
+}
+
+test('SQLite imports a pilot record once, preserves the file and keeps cleared data cleared', async t => {
+  const { root, repo, hash, action, make, commit, write } = await fixture(t);
+  const { indexProject } = require('../packages/knowledge/index.cjs');
+  const scan = await indexProject(repo);
+  const sample = { hash, mode: 'baseline', provider: 'chat', date: 1, overview: 'Site', changes: [] };
+  const report = { ...sample, sections: [{ topic: 'Architecture', basis: 'observed', title: 'Entry',
+    body: 'Run', path: 'main.ts', line: 1 }], coverage: 1 };
+  const original = { ...scan, branch: repo.branch, report, ledger: [sample], questions: [{ ...report, question: 'Where?' }] };
+  const file = await pilotFile(root, repo, original);
+  const saved = await fs.readFile(file);
+  const migrated = (await make().list())[repo.directory];
+  assert.deepEqual(migrated.questions, original.questions);
+  assert.deepEqual(migrated.report, report);
+  assert.equal(migrated.ledger.length, 1);
+  assert.equal((await fs.stat(path.join(root, 'knowledge', 'library.sqlite'))).mode & 0o777, 0o600);
+  await write('main.ts', 'const value = 2;');
+  const next = await commit('Edit');
+  const updated = await action('scan');
+  assert.equal(updated.hash, next);
+  assert.equal(updated.report.hash, hash);
+  const packet = await action('prepare');
+  await action('submit', { id: packet.id, provider: 'chat', response: answer(packet) });
+  const reopened = (await make().list())[repo.directory];
+  assert.equal(reopened.ledger.length, 2);
+  assert.equal(reopened.report.hash, next);
+  assert.equal(reopened.commits[0].impact, 'Updated');
+  assert.deepEqual(await fs.readFile(file), saved);
+  await action('forget');
+  assert.deepEqual(await make().list(), {});
+  assert.deepEqual(await fs.readFile(file), saved);
+  assert.equal((await action('scan')).ledger.length, 0);
+});
+
+test('a malformed pilot file is recoverable without silently overwriting the original', async t => {
+  const { root, repo, action } = await fixture(t);
+  const file = await pilotFile(root, repo, { hash: 'incomplete' });
+  await assert.rejects(action('scan'), /import/i);
+  assert.equal(await fs.readFile(file, 'utf8'), '{"hash":"incomplete"}');
+  const { indexProject } = require('../packages/knowledge/index.cjs');
+  const valid = { ...await indexProject(repo), branch: repo.branch, ledger: [], questions: [] };
+  await pilotFile(root, repo, { ...valid, packages: [null] });
+  await assert.rejects(action('scan'), /import/i);
+  await pilotFile(root, repo, { ...valid, ledger: [{ hash: valid.hash, changes: [] }] });
+  await assert.rejects(action('scan'), /import/i);
+  await pilotFile(root, repo, valid);
+  assert.equal((await action('scan')).scannedAt, valid.scannedAt);
+});
+
+test('a checkout change during provider analysis leaves the guide and ledger untouched', async t => {
+  const { action, make, repo, git } = await fixture(t);
+  await action('scan');
+  const client = make(async () => {
+    await git('commit', '--allow-empty', '-m', 'Advance while analyzing');
+    return answer(packet);
+  });
+  const packet = await client.execute('prepare', repo.directory);
+  await assert.rejects(client.execute('submit', repo.directory, { provider: 'codex', id: packet.id }), /changed/);
+  const record = (await client.list())[repo.directory];
+  assert.equal(record.report, undefined);
+  assert.equal(record.ledgerTotal, 0);
+});
+
+test('a stale preview cannot resurrect a cleared library or overwrite a second writer', async t => {
+  const { action, make, repo } = await fixture(t);
+  const other = make();
+  await action('scan');
+  const stale = await action('prepare');
+  const fresh = await other.execute('prepare', repo.directory);
+  await other.execute('submit', repo.directory, { provider: 'chat', id: fresh.id, response: answer(fresh, { overview: 'New' }) });
+  await assert.rejects(action('submit', { id: stale.id, provider: 'chat', response: answer(stale) }), /changed/);
+  const again = await action('prepare');
+  await other.execute('forget', repo.directory);
+  await assert.rejects(action('submit', { id: again.id, provider: 'chat', response: answer(again) }), /changed/);
+  assert.deepEqual(await make().list(), {});
+});
+
+test('versioned reports use the scan, keep the guide checkpoint and validate the selected topic', async t => {
+  const { action, hash, commit, write, make, repo } = await fixture(t);
+  await action('scan');
+  const first = await action('prepare');
+  await action('submit', { id: first.id, provider: 'chat', response: answer(first) });
+  await write('main.ts', 'const price = 3;\nexport const total = price * 2;');
+  const head = await commit('New price');
+  await action('scan');
+  await assert.rejects(action('prepare', { skill: 'unknown' }), /report/);
+  for (const [skill, topic] of [['architecture', 'Architecture'], ['flow', 'Data'], ['health', 'Testing']]) {
+    const packet = await action('prepare', { skill, selected: ['main.ts'] });
+    assert.equal(packet.hash, head);
+    assert.deepEqual(parseEvidence(packet).commits, []);
+    assert.equal(packet.skill, skill);
+    assert.equal(packet.version, 1);
+    assert.ok(packet.prompt.includes(skill + ' v1'));
+    const send = topic => action('submit', { id: packet.id, provider: 'chat', response: answer(packet, {
+      sections: [{ topic, path: 'main.ts', line: 2, title: 'Total', body: 'Uses price.', basis: 'observed' }]
+    }) });
+    await assert.rejects(send('Answer'), /incomplete/);
+    const saved = await send(topic);
+    assert.equal(saved.reports[skill].hash, head);
+    assert.equal(saved.reports[skill].version, 1);
+    assert.equal(saved.report.hash, hash);
+    assert.equal(saved.next.pending, 1);
+    assert.equal(saved.ledger[0].skill, skill);
+  }
+  const record = (await make().list())[repo.directory];
+  assert.equal(Object.keys(record.reports).length, 3);
+  assert.match((await action('source', { hash: head, name: 'main.ts', line: 2 })).lines[1], /price/);
+  assert.equal((await action('prepare')).count, 1);
+});
+
+test('analysis history is paged without losing older commit impacts', async t => {
+  const { root, repo, hash, action } = await fixture(t);
+  const { indexProject } = require('../packages/knowledge/index.cjs');
+  const ledger = Array.from({ length: 83 }, (_, i) => ({
+    hash, provider: 'chat', date: 100 - i, mode: 'refresh', overview: 'Entry ' + i,
+    changes: i === 82 ? [{ hash, date: 1, subject: 'Initial', impact: 'Older impact' }] : []
+  }));
+  await pilotFile(root, repo, { ...await indexProject(repo), branch: repo.branch, ledger, questions: [] });
+  const result = await action('scan');
+  assert.equal(result.ledger.length, 40);
+  assert.equal(result.ledgerTotal, 83);
+  assert.equal(result.commits[0].impact, 'Older impact');
+  assert.equal((await action('history', { skip: 0 }))[0].impact, 'Older impact');
+  assert.equal((await action('ledger', { skip: 40 }))[0].overview, 'Entry 40');
+  assert.equal((await action('ledger', { skip: 80 })).length, 3);
 });

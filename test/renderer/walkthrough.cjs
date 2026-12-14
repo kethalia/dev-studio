@@ -28,6 +28,11 @@ async function walk(browser, width, height, theme) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, id);
   };
 
+  await find('.skip-content').waitFor({ state: 'attached' });
+  await page.keyboard.press('Tab');
+  await find('.skip-content:focus').waitFor();
+  await page.keyboard.press('Enter');
+  await find('main:focus').waitFor();
   await navigate('settings');
   await button(theme === 'dark' ? 'Dark' : 'Light').click();
   await find('#local-refresh-minutes').fill('12');
@@ -102,6 +107,8 @@ async function walk(browser, width, height, theme) {
 
   await navigate('tools');
   await button('Manage Git versions').waitFor();
+  assert.match(await find('#tools .page-heading').innerText(), /1 not checked/);
+  assert.doesNotMatch(await find('#tools .page-heading').innerText(), /0 updates/);
   await navigate('apps');
   const actions = button('More actions for VS Code');
   await actions.focus();
@@ -175,7 +182,13 @@ async function walk(browser, width, height, theme) {
   assert.ok(await find('.save-bar').isHidden());
   await navigate('knowledge');
   await button('Scan project').click();
-  await button('Analyze project…').click();
+  await button('Create guide…').waitFor();
+  await find('.k-library input').fill('no such project');
+  assert.ok(await button('Scan matches (0)').isDisabled());
+  assert.ok(await button('Clear saved knowledge…').isHidden());
+  assert.ok(await button('Create guide…').isHidden());
+  await button('Show all projects').click();
+  await button('Create guide…').click();
   assert.ok(await button('Send to Codex').isDisabled());
   await button('Choose source files · 1 of 2').click();
   await button('Clear selection').click();
@@ -195,6 +208,19 @@ async function walk(browser, width, height, theme) {
   await escape();
   await button('Discard reply').click();
   await find('#knowledge-review').waitFor({ state: 'hidden' });
+  await tab('Reports');
+  assert.ok(await button('Create guide…').isHidden());
+  for (const label of ['Architecture', 'Data flow', 'Engineering health']) {
+    await button(label).click();
+    await button('Create report…').click();
+    await find('#knowledge-review').getByText(new RegExp(label + ' v1')).waitFor();
+    assert.ok(await button('Send to Codex').isDisabled());
+    await escape();
+    await find('#knowledge-review').waitFor({ state: 'hidden' });
+  }
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  await tab('Ask');
+  assert.ok(await button('Create guide…').isHidden());
   await navigate('repositories');
   await tab('GitHub');
   await button('Clone github/docs').click();

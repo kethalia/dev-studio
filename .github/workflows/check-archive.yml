@@ -1,0 +1,44 @@
+name: Check release archive
+on:
+  push:
+    branches: [codex/verify-release-archive]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Test release preflight on the previous ad hoc build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/release
+          gh release download v0.8.8 -p Dev-Studio-arm64.zip -D dist/release
+          node <<'JS'
+          const {promisify}=require("node:util")
+          const run=promisify(require("node:child_process").execFile)
+          const {verifyBundle}=require("./packages/macos/self-update.cjs")
+          verifyBundle("dist/release/Dev-Studio-arm64.zip", null, "0.8.8", async (cmd,args,opts)=>{
+            console.log(cmd,...args)
+            const r=await run(cmd,args,opts)
+            console.log(r.stdout,r.stderr)
+            return r
+          }).catch(e=>{console.error(e);process.exitCode=1})
+          JS
+      - name: Check the outer signature and nested signatures separately
+        if: always()
+        run: |
+          set -x
+          ls -la dist/release/expanded
+          app="dist/release/expanded/Dev Studio.app"
+          codesign --verify --deep --strict "$app"
+          codesign --verify --strict --test-requirement='identifier "com.kethalia.devstudio"' "$app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
+          /usr/bin/file -b "$app/Contents/MacOS/Dev Studio"

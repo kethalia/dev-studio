@@ -30,7 +30,7 @@ async function installation(app) {
     const key = publicKey(await fs.readFile(path.join(bundle, 'Contents/Resources/update-key.txt'), 'utf8'));
     const { hash, team } = await codeInfo(bundle);
     const rule = team ? developerID : 'identifier "com.kethalia.devstudio"';
-    await exec('/usr/bin/codesign', ['--verify', '--strict', '--test-requirement=' + rule, bundle], { timeout: 30000 });
+    await exec('/usr/bin/codesign', ['--verify', '--strict', '-R', '=' + rule, bundle], { timeout: 30000 });
     return { key, hash, team, bundle, app };
   } catch {
     // Missing keys, damaged signatures and unsupported identity types never enable installation.
@@ -50,7 +50,7 @@ async function verifyBundle(file, team, version, run = exec) {
     if (team && team !== info.team) throw new Error();
     const requirement = info.team ? developerID + ' and certificate leaf[subject.OU] = "' + info.team + '"' :
       'identifier "com.kethalia.devstudio"';
-    await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--test-requirement=' + requirement, bundle], options);
+    await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', '=' + requirement, bundle], options);
     const { stdout } = await run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString',
       path.join(bundle, 'Contents', 'Info.plist')], options);
     if (stdout.trim() !== version) throw new Error();

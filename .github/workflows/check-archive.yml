@@ -39,6 +39,6 @@ jobs:
           ls -la dist/release/expanded
           app="dist/release/expanded/Dev Studio.app"
           codesign --verify --deep --strict "$app"
-          codesign --verify --strict --test-requirement='identifier "com.kethalia.devstudio"' "$app"
+          codesign --verify --strict -R '=identifier "com.kethalia.devstudio"' "$app"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
           /usr/bin/file -b "$app/Contents/MacOS/Dev Studio"
